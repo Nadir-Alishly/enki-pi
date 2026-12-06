@@ -1,5 +1,5 @@
 // Runs the code pi's extension calls, from Claude-Code-shaped JSON on stdin: lets the older tests drive it unchanged.
-// shortcut: approval goes through ExitPlanMode here; slice 3 replaces it with enki_present and this branch goes.
+// The post-tool-use branch stands in for the user choosing Approve in enki_present: both call recordApproval.
 import { readFileSync } from 'node:fs'
 import { recordApproval } from '../../src/approval.mjs'
 import { gate, locate } from '../../src/gate.mjs'

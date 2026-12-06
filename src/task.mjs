@@ -76,7 +76,7 @@ export function ensureProjectId(root, config) {
 
 function selectRepos(root, config, names) {
   const chosen = names.length > 0 ? names : config.repos.map(repo => repo.name)
-  if (chosen.length === 0) throw new EnkiError('No repos in .enki/config.json. Add one, or run /enki:init.')
+  if (chosen.length === 0) throw new EnkiError('No repos in .enki/config.json. Add one, or run /enki-init.')
   return chosen.map(name => {
     const repo = config.repos.find(item => item.name === name)
     if (!repo) throw new EnkiError(`Unknown repo "${name}". Known: ${config.repos.map(item => item.name).join(', ')}`)
@@ -492,7 +492,7 @@ export async function teamStart({ root, slug }) {
   requireHerdr()
   let task = requireTask(root, slug)
   if (!task.approved) {
-    throw new EnkiError(`The plan isn't approved (phase: ${task.phase}). Present it with ExitPlanMode first. Coder, tester and reviewer can't start until then.`)
+    throw new EnkiError(`The plan isn't approved (phase: ${task.phase}). Present it with enki_present first. Coder, tester and reviewer can't start until then.`)
   }
   if (task.workflowProblems?.length) {
     throw new EnkiError(`The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`)
@@ -932,7 +932,7 @@ function routingText(task, id, outcome, result) {
 /** The run in a few lines: what can start now, what's running, what's with the orchestrator. */
 function nextSummary(task) {
   if (!task.run) return ''
-  if (runEnded(task.run)) return 'The workflow has reached its end: write the notes, then load enki:report.'
+  if (runEnded(task.run)) return 'The workflow has reached its end: write the notes, then load enki-report.'
   const workflow = readWorkflowSnapshot(task.taskDir)
   const ready = readySteps(task.run, workflow)
   const lines = []
@@ -947,9 +947,9 @@ function nextSummary(task) {
   if (handed.length > 0) lines.push(`With you: ${handed.join(', ')}`)
   const waitingFor = waitingApproval(task.run)
   if (waitingFor === 'spec-approval') {
-    lines.push(`Spec approval: the spec waits for the user. Present ${join(task.taskDir, specReport(task.run))} exactly as written: EnterPlanMode, then ExitPlanMode with the file's text, changing nothing. If they ask for changes: enki outcome spec-approval changes --by user --note "<their words>"`)
+    lines.push(`Spec approval: the spec waits for the user. Present ${join(task.taskDir, specReport(task.run))} with enki_present { kind: "spec" }: it reads the file itself. If they ask for changes, the result tells you how to pass them on.`)
   } else if (waitingFor === 'approval') {
-    lines.push(`Approval: the plan waits for the user. Present ${join(task.taskDir, planReport(task.run))} exactly as written: EnterPlanMode, then ExitPlanMode with the file's text, changing nothing. If they ask for changes, decide from their words whether they change how it's built (the plan) or what is built (the spec), tell them which, and ask when you can't tell: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"`)
+    lines.push(`Approval: the plan waits for the user. Present ${join(task.taskDir, planReport(task.run))} with enki_present { kind: "plan" }: it reads the file itself. If they ask for changes, the result tells you how to pass them on.`)
   }
   return lines.join('\n')
 }
@@ -1402,8 +1402,8 @@ function changeApproval(task, step, outcome, note) {
   if (!allowed.includes(outcome)) {
     throw new EnkiError(
       spec
-        ? 'The user approves the spec only by accepting the plan dialog (ExitPlanMode). What they can send back is: enki outcome spec-approval changes --by user --note "<their words>"'
-        : 'The user approves a plan only by accepting the plan dialog (ExitPlanMode). What they can send back is changes to how it\'s built, or to what is built: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"',
+        ? 'The user approves the spec only by choosing Approve in enki_present. What they can send back is: enki outcome spec-approval changes --by user --note "<their words>"'
+        : 'The user approves a plan only by choosing Approve in enki_present. What they can send back is changes to how it\'s built, or to what is built: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"',
       EXIT.usage,
     )
   }
@@ -1575,17 +1575,17 @@ export async function serverCommand({ root, slug, action, repoName }) {
 }
 
 const NEXT_STEP = {
-  intake: 'Brief the steps enki next names, and relay the spec writer\'s questions to the user. Skill: enki:task',
-  spec: 'Present the spec writer\'s spec exactly as written, with EnterPlanMode and ExitPlanMode. Skill: enki:task',
-  planning: 'Brief the planner, relay its questions, then present its plan exactly as written, with EnterPlanMode and ExitPlanMode. Skill: enki:task',
-  approved: 'Run enki team start, then the baseline. Skill: enki:execute',
-  baseline: 'Baseline running. Skill: enki:execute',
-  coding: 'The workflow is running: enki next says what to brief. Skill: enki:execute',
-  testing: 'The workflow is running: enki next says what to brief. Skill: enki:execute',
-  review: 'The workflow is running: enki next says what to brief. Skill: enki:execute',
-  fixing: 'The workflow is running: enki next says what to brief. Skill: enki:execute',
-  notes: 'Update the repo notes. Skill: enki:report',
-  reporting: 'Write report.md. Skill: enki:report',
+  intake: 'Brief the steps enki next names, and relay the spec writer\'s questions to the user. Skill: enki-task',
+  spec: 'Present the spec writer\'s spec with enki_present { kind: "spec" }. Skill: enki-task',
+  planning: 'Brief the planner, relay its questions, then present its plan with enki_present { kind: "plan" }. Skill: enki-task',
+  approved: 'Run enki team start, then the baseline. Skill: enki-execute',
+  baseline: 'Baseline running. Skill: enki-execute',
+  coding: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
+  testing: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
+  review: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
+  fixing: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
+  notes: 'Update the repo notes. Skill: enki-report',
+  reporting: 'Write report.md. Skill: enki-report',
   done: 'Finished.',
 }
 
@@ -1634,7 +1634,7 @@ export async function resume({ root, slug }) {
 
 export async function setPhase({ root, slug, phase, abandon = false }) {
   if (!PHASES.includes(phase)) throw new EnkiError(`Unknown phase. Use one of: ${PHASES.join(', ')}`, EXIT.usage)
-  if (phase === 'approved') throw new EnkiError('Only the user can approve a plan, through ExitPlanMode.')
+  if (phase === 'approved') throw new EnkiError('Only the user can approve a plan, through enki_present.')
   const task = requireTask(root, slug)
   const toPlanning = PHASES.indexOf(phase) <= PHASES.indexOf('planning')
   if (!toPlanning && !task.approved && !abandon) throw new EnkiError(`Can't move to ${phase}: the plan isn't approved.`)
@@ -1830,7 +1830,7 @@ function planProblems(state, report) {
   return problems.map(problem => problem.replace(/\s*\n\s*/g, ' '))
 }
 
-/** Called only by the ExitPlanMode hook, which only fires after the user approves: the spec, saved for every step after. */
+/** Called only after the user chose Approve in enki_present: the spec, saved for every step after. */
 export function approveSpec(task, specText) {
   const problem = planCheck(task, specText)
   if (problem) throw new EnkiError(problem)
@@ -1850,7 +1850,7 @@ export function approveSpec(task, specText) {
   return readState(task.taskDir)
 }
 
-/** Called only by the ExitPlanMode hook, which only fires after the user approves. */
+/** Called only after the user chose Approve in enki_present. */
 export function approvePlan(task, planText) {
   if (!task.run) return approveLegacyPlan(task, planText)
   const problem = planCheck(task, planText)

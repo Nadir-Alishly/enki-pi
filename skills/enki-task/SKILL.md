@@ -45,10 +45,9 @@ When the planner reports `spec`, it found the approved spec can't be met: enki s
 
 Both go to the user the same way. When `enki next` says the spec or the plan waits for the user:
 
-1. Enter plan mode with `EnterPlanMode`.
-2. Present the file it names, exactly as its step wrote it, and finish with `ExitPlanMode`. Change nothing, add nothing and leave nothing out: enki refuses a spec or plan that isn't its step's, word for word.
-3. If the user approves, enki records it and replies how to continue. An approved spec is saved as `spec.md`, which the tester and QA work from, and the planner is queued.
-4. If the user asks for changes, pass their words back:
+1. Call `enki_present` with `kind` `spec` or `plan`, whichever waits. It shows the user the file itself, word for word: you never pass the text, and you can't change it.
+3. If the user chooses Approve, enki records it and replies how to continue. An approved spec is saved as `spec.md`, which the tester and QA work from, and the planner is queued.
+4. If the user asks for changes, the tool's result says where they go and gives their words: pass them on with `enki_handoff` (action `outcome`, `by` `user`, `note` their words), or the matching `enki outcome ... --by user`. The result names the step and outcome; for reference:
    - **At the spec:** `enki outcome spec-approval changes --by user --note "<their words>"`.
    - **At the plan:** decide from their words whether they change *how* it's built (the plan) or *what* is built (behaviour, scope, the public interface: the spec). Tell the user which you chose, and ask them when you can't tell. Then `enki outcome approval change-plan --by user --note "<their words>"`, or `enki outcome approval change-spec --by user --note "<their words>"`. A change to the spec means the user approves the new spec, then a new plan.
 

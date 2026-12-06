@@ -61,7 +61,7 @@ This session is long-lived, so anything durable goes in files.
 
 ## Hard rules
 
-- No code, tests or file changes before the user approves the spec and the plan, each presented word for word through plan mode.
+- No code, tests or file changes before the user approves the spec and the plan, each shown with `enki_present`.
 - Never commit, branch or push: `enki phase done` commits the task's branch.
 - Never start or stop servers by hand. QA starts them with `enki server`. A server marked `managedBy: "user"` is the exception: ask the user.
 - Never read or copy secrets.

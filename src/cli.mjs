@@ -94,7 +94,7 @@ const OPTIONS = {
 
 function requireRoot() {
   const root = process.env.ENKI_PROJECT || findProjectRoot()
-  if (!root) throw new EnkiError('This is not an enki project: no .enki/config.json here or above. Run /enki:init.')
+  if (!root) throw new EnkiError('This is not an enki project: no .enki/config.json here or above. Run /enki-init.')
   return root
 }
 
@@ -136,7 +136,7 @@ async function doctor() {
   const claude = versionOf('claude')
   add(Boolean(claude), claude ?? 'claude', claude ? '' : 'not found on PATH')
   const root = process.env.ENKI_PROJECT || findProjectRoot()
-  if (!root) add(false, 'Project config', 'no .enki/config.json: run /enki:init')
+  if (!root) add(false, 'Project config', 'no .enki/config.json: run /enki-init')
   else {
     try {
       const config = loadProjectConfig(root)

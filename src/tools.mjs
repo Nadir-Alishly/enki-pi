@@ -1,6 +1,6 @@
 // The orchestrator's typed tools: the same actions as `enki next`, `enki phase` and `enki resume|outcome`, with fixed inputs.
 import { findProjectRoot } from './config.mjs'
-import { resolveTask } from './state.mjs'
+import { present } from './present.mjs'
 import * as task from './task.mjs'
 import { EnkiError } from './task.mjs'
 
@@ -24,6 +24,8 @@ export function handoff({ cwd, action, step, note, outcome, by }) {
   if (!outcome) throw new EnkiError('enki_handoff outcome needs "outcome".')
   return task.overrideOutcome({ root, step, outcome, by, note: note ?? null })
 }
+
+export const presentTool = ({ cwd, kind, ui, hasUI, mode }) => present({ root: rootOf(cwd), kind, ui, hasUI, mode })
 
 export const TOOLS = [
   {
@@ -57,5 +59,13 @@ export const TOOLS = [
       required: ['action', 'step'],
     },
     run: handoff,
+  },
+  {
+    name: 'enki_present',
+    label: 'Enki present',
+    description:
+      'Show the user the spec or the plan that waits for their approval, and record their decision. Pass only the kind: the text is read from the task\'s files, and approval is recorded only if the user chooses Approve. If they ask for changes, the result tells you how to pass them on.',
+    parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['spec', 'plan'] } }, required: ['kind'] },
+    run: presentTool,
   },
 ]

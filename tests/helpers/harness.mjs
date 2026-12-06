@@ -151,6 +151,7 @@ export function makeProject(rawConfig = {}) {
       const current = JSON.parse(readFileSync(join(task.taskDir, 'state.json'), 'utf8'))
       if (current.run.steps.approval?.status === 'queued') return text
       if (current.run.steps['spec-approval']?.status === 'queued') {
+        if (until === 'spec-wait') return spec
         const result = hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan: spec }, noAutoSteps: true }, extraEnv)
         if (JSON.parse(readFileSync(join(task.taskDir, 'state.json'), 'utf8')).run.steps['spec-approval'].status === 'queued') throw new Error(`The spec wasn't approved: ${JSON.stringify(result)}`)
         if (until === 'spec') return spec

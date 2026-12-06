@@ -160,7 +160,7 @@ test('planning begins when the planner reports a plan, not by hand', () => {
   assert.equal(project.state('demo').phase, 'intake')
   project.planReady()
   assert.equal(project.state('demo').phase, 'planning')
-  assert.match(project.enki(['next']).out, /Approval: the plan waits for the user\. Present .*planner-r1\.md exactly as written/)
+  assert.match(project.enki(['next']).out, /Approval: the plan waits for the user\. Present .*planner-r1\.md with enki_present/)
 })
 
 test('a request is written before the first step works', () => {
@@ -256,7 +256,7 @@ test('the user’s changes send the plan back to the planner, before approval or
   const project = started(makeProject())
   project.planReady()
   assert.match(project.enki(['outcome', 'approval', 'change-plan', '--note', 'x']).err, /the user's decision/)
-  assert.match(project.enki(['outcome', 'approval', 'approved', '--by', 'user']).err, /only by accepting the plan dialog/)
+  assert.match(project.enki(['outcome', 'approval', 'approved', '--by', 'user']).err, /only by choosing Approve in enki_present/)
   assert.match(project.enki(['outcome', 'approval', 'changes', '--by', 'user', '--note', 'x']).err, /change-plan .* or enki outcome approval change-spec/, 'changes are to the plan or to the spec')
   assert.match(project.enki(['outcome', 'approval', 'change-plan', '--by', 'user']).err, /in their words/)
   const back = project.enki(['outcome', 'approval', 'change-plan', '--by', 'user', '--note', 'Keep the old URL'])
@@ -292,7 +292,7 @@ test('the spec is approved first, through the same dialog, and the user can send
   project.report('demo', 'spec-writer-r2.md', spec)
   assert.equal(project.enki(['ask', 'spec-writer', project.brief()]).code, 0)
   assert.equal(project.state('demo').phase, 'spec')
-  assert.match(project.enki(['next']).out, /Spec approval: the spec waits for the user\. Present .*spec-writer-r2\.md exactly as written/)
+  assert.match(project.enki(['next']).out, /Spec approval: the spec waits for the user\. Present .*spec-writer-r2\.md with enki_present/)
   assert.match(project.enki(['ask', 'planner', project.brief()]).err, /no spec|nothing has sent work/i, 'the planner waits for the approved spec')
 
   // The user sends it back, in their words.

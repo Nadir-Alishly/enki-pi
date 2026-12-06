@@ -8,6 +8,7 @@ import { loadProjectConfig, loadTaskConfig } from './memory.mjs'
 import { decide, isBlindStep } from './policy.mjs'
 import { loadSecrets, redact, secretsIn } from './secrets.mjs'
 import { readState, recordEvent, resolveTask } from './state.mjs'
+import { planCheck } from './workflow.mjs'
 
 /** Who this session is, or null when enki has no business here. Reads no config. */
 export function locate(cwd, env = process.env) {
@@ -57,6 +58,15 @@ export function gate({ call, cwd, env = process.env }) {
     // Worked out on every call: the tester runs alongside the coder, so a stale list would leak.
     if (worker && isBlindStep(state, where.role) && state.treeSnapshot) {
       state.blindFiles = changedSource(state.repos, state.treeSnapshot)
+    }
+
+    // Nothing is presented unless a spec or plan waits for the user.
+    if (call.tool === 'enki_present' && state) {
+      const problem = planCheck(state)
+      if (problem) {
+        recordEvent(state.taskDir, 'policy.denied', { role: where.role, tool: call.tool, target: 'present', reason: problem })
+        return refuse(problem)
+      }
     }
 
     const secrets = loadSecrets(state?.projectId ?? config.id)

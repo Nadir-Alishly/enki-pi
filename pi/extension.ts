@@ -48,7 +48,7 @@ export default function (pi: ExtensionAPI) {
   })
 
   for (const { run, ...tool } of TOOLS) {
-    pi.registerTool({ ...tool, execute: async (_id, params, _signal, _update, ctx) => text(await run({ cwd: ctx.cwd, ...(params as object) })) } as never)
+    pi.registerTool({ ...tool, execute: async (_id, params, _signal, _update, ctx) => text(await run({ cwd: ctx.cwd, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, ...(params as object) })) } as never)
   }
 
   // Setup is code: the command creates .enki/, then the model looks at the project and asks what it can't tell.
