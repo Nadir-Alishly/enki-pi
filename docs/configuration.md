@@ -4,16 +4,18 @@ Everything you can run and set.
 
 ## Commands
 
-| Skill | Use |
+| Command | Use |
 |---|---|
-| `/enki:init` | Set up the current project |
-| `/enki:task <request>` | Start a task. In `auto` mode any change request does this |
-| `/enki:resume <name>` | Continue a task after `/clear` or in a new session |
-| `/enki:status` | Show task state |
+| `/enki-init` | Set up the current project |
+| `/enki-task <request>` | Start a task. In `auto` mode any change request does this |
+| `/enki-resume <name>` | Continue a task in a new session. Brings its workers back if enkid was stopped |
+| `/enki-status` | Show task state |
+
+Install Enki with `pi install git:github.com/Nadir-Alishly/enki`. It needs pi, Node 22 and git; herdr is optional (`ENKI_BACKEND=herdr` runs each worker in a herdr pane), and Docker only for the [sandbox](#sandbox). Run `enki doctor` to check.
 
 ### The enki CLI
 
-The orchestrator drives the `enki` CLI. It comes with the plugin, so it's on the `PATH` inside Claude Code sessions, in any folder, and not in your own terminal. To run a command yourself, type it at the Claude Code prompt with `!` in front:
+The orchestrator drives the `enki` CLI. The extension puts it on the `PATH` of pi's bash tool, in any folder, and not in your own terminal. To run a command yourself, type it at the pi prompt with `!` in front:
 
 ```
 ! enki help
@@ -26,7 +28,7 @@ The orchestrator drives the `enki` CLI. It comes with the plugin, so it's on the
 
 | Key | Default | Meaning |
 |---|---|---|
-| `mode` | `auto` | `auto`: every session here is the orchestrator. `explicit`: only after `/enki:task` |
+| `mode` | `auto` | `auto`: every session here is the orchestrator. `explicit`: only after `/enki-task` |
 | `repos[]` | | `path` (required), `name`, `test`, `lint`, `url`, `testGlobs`, `devServer`, `gate` |
 | `baseBranch` | `dev` | The branch new tasks fork from |
 | `worktrees` | `true` | `false` for a project that isn't in git: tasks share one tree |
@@ -46,17 +48,11 @@ Also in `.enki/`:
 
 A plan sets options with lines you approve: `Workflow: <id>` to run another workflow, `Skip: <step>` (or `Tests: none`, `QA: none`) to drop steps, and `Scope: deps`, `Scope: infra` or `Scope: git-init` to unlock extra permissions.
 
-## Permission modes
+## Workers and prompts
 
-You only talk to the orchestrator. Workers run in `auto` mode by default, so they rarely stop. When one does, the orchestrator handles the prompt:
+You only talk to the orchestrator. A worker is a pi process with no terminal anyone watches, so it never waits on a prompt: Enki's policy allows or refuses each tool call, and a worker's questions come back in its reply, which the orchestrator relays to you in the chat. The spec and the plan reach you through `enki_present`, which shows them and records approval only when you choose Approve.
 
-- It approves one-time requests that are clearly needed for the approved plan, such as tests, builds and local requests.
-- It asks you in the chat about anything else, and passes on your decision.
-- It always asks you before trusting a folder.
-
-`enki answer` is the only route. It accepts only a plain Yes or a No, so wider grants such as "always allow" are refused, and every answer goes in `events.jsonl` and the report. Workers can't open dialogs, so their questions arrive as replies to the orchestrator.
-
-Enki's policy applies in every mode, and a command the hook denies stays denied whatever the orchestrator answers. If your account doesn't have auto mode, set `permissionMode` to `acceptEdits` or `default`. The orchestrator will then get more prompts. Enki refuses `bypassPermissions`.
+By default workers run under **enkid**, a small background process that Enki starts when you open pi in a project and that outlives the session (it stops after ten idle minutes with no workers). `enki daemon status` and `enki daemon stop` control it. If it is lost, `enki resume` starts the task's workers again in their old conversations. Each worker uses the model and thinking level of its agent or workflow step, and your pi default when neither sets one.
 
 ## Sandbox
 

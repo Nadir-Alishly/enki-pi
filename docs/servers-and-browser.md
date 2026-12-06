@@ -4,7 +4,7 @@ How enki runs your servers, and how QA uses what they serve.
 
 ## Dev servers
 
-The orchestrator learns how the system starts and is tested: the scout reports the commands, and the orchestrator keeps them in the repo's `repo.json` and its map (see [Memory](memory.md)). Enki then runs the server in its own herdr tab:
+The orchestrator learns how the system starts and is tested: the scout reports the commands, and the orchestrator keeps them in the repo's `repo.json` and its map (see [Memory](memory.md)). Enki then runs the server as a process of its own (in a herdr tab with `ENKI_BACKEND=herdr`, in the task's container with the sandbox):
 
 - QA runs `enki server start` when it needs the server, and `enki server restart` to pick up a change.
 - `enki team start` refuses if no start command is recorded yet.
@@ -24,7 +24,7 @@ Nothing else can start or stop servers: each project's own commands are blocked 
 
 QA tests in its own headless browser through the [Playwright MCP server](https://github.com/microsoft/playwright-mcp). Each QA run gets a fresh, isolated, logged-out browser, so several tasks can test at once. Screenshots go to `qa-evidence/` in the task folder.
 
-Set it up once per machine, from the Claude Code prompt (the `enki` command [isn't in your own terminal](configuration.md#the-enki-cli)):
+Set it up once per machine, from the pi prompt (the `enki` command [isn't in your own terminal](configuration.md#the-enki-cli)):
 
 ```
 ! enki playwright status
@@ -36,7 +36,7 @@ Everything goes into `~/.enki/playwright`, never into your projects. Enki uses a
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `browser.driver` | `playwright` | `playwright`, `chrome` (Claude in Chrome, one task at a time) or `none` |
+| `browser.driver` | `playwright` | `playwright` or `none` |
 | `browser.headless` | `true` | `false` opens a visible window |
 | `browser.executable` | | Absolute path to a Chrome or Chromium to use |
 

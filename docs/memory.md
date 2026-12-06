@@ -39,7 +39,7 @@ At `enki phase done`, enki removes the old `notes.md`, which reaches your branch
 
 ## Where memory lives
 
-Pick one mode per project. `/enki:init` asks, or run `enki migrate`:
+Pick one mode per project. `/enki-init` asks, or run `enki migrate`:
 
 | | `repo` (default) | `private` |
 |---|---|---|

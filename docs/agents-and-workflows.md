@@ -113,7 +113,7 @@ Workers start with no skills, so they aren't distracted by, or paying context fo
 
 `enki skills` shows what each step of the project's workflow loads, and `enki skills --available` lists what's installed.
 
-- Use the skill's name, with the plugin prefix for plugin skills. Bundled Claude Code skills have no file to load, so they can't be listed.
+- Use the skill's name, with the package's name as a prefix for a pi package's skills (`my-package:tidy`). Skills come from `~/.pi/agent/skills`, `~/.agents/skills`, `.pi/skills` and `.agents/skills` in the project, and installed pi packages.
 - A name enki can't find stops `enki task new`, before any tab opens.
 - Each listed skill's full text goes into that worker's instructions, so it costs context on every turn. Keep lists short.
 - Skills load when a worker starts. A worker that's already running keeps what it had.
