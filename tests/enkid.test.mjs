@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -42,4 +43,20 @@ test('after enkid is lost, ask brings the worker back in its old conversation', 
   const asked = enki(['ask', 'scout', project.brief()])
   assert.equal(asked.code, 0, asked.err)
   assert.match(asked.out, /Fake worker \(continued\) did it\./)
+})
+
+test('enki resume brings the task\'s workers back after enkid was lost, and a second daemon steps aside', t => {
+  const { project, enki, stop } = rpcProject()
+  t.after(stop)
+  assert.equal(enki(['task', 'new', 'demo']).code, 0)
+  assert.equal(enki(['daemon', 'stop']).code, 0)
+  assert.match(enki(['daemon', 'status']).out, /not running/)
+  const resumed = enki(['resume', 'demo'])
+  assert.equal(resumed.code, 0, resumed.err)
+  assert.match(resumed.out, /Started again: scout, spec-writer, planner/)
+  assert.match(enki(['daemon', 'status']).out, /is running/)
+  // The running daemon is the only one: another start finds it answering and leaves.
+  const second = spawnSync(process.execPath, [join(import.meta.dirname, '../bin/enkid')], { env: { ...project.env, ENKI_BACKEND: 'rpc' }, timeout: 5000 })
+  assert.equal(second.status, 0)
+  assert.match(enki(['status']).out, /scout: scout-demo \(idle\)/)
 })

@@ -311,9 +311,8 @@ const commands = {
   },
   async daemon(args) {
     if (!['stop', 'status'].includes(args[0])) throw new EnkiError('Usage: enki daemon stop|status', EXIT.usage)
-    const up = await rpc.getAgent('-').then(() => true, () => false)
     if (args[0] === 'stop') await rpc.shutdown()
-    else console.log(up ? 'enkid is running' : 'enkid is not running')
+    else console.log((await rpc.running()) ? 'enkid is running' : 'enkid is not running')
   },
   async team(args, flags) {
     const root = requireRoot()

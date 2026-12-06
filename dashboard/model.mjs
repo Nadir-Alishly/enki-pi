@@ -237,6 +237,7 @@ function agentCards(task, events, live, tokens, config, styles) {
       effort: role === 'orchestrator' ? null : team[role]?.stepEffort ?? team[role]?.effort ?? 'high',
       step: step ? { n: step.n, text: step.text, status: step.status } : null,
       calls,
+      tool: herdr?.tool ?? null,
       usage,
       context: latest?.context ?? 0,
       contextWindow: latest ? windowFor(latest.model, latest.context) : null,

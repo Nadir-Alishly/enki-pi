@@ -1,6 +1,7 @@
 // What a pi session does at start: workers report live, the orchestrator is bound to its task and told its role.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ensure as ensureDaemon } from './agents-rpc.mjs'
 import { ensureDashboardInBackground } from './dashboard.mjs'
 import { locate } from './gate.mjs'
 import { loadProjectConfig } from './memory.mjs'
@@ -20,6 +21,8 @@ export function startOrchestratorSession({ cwd, env = process.env, sessionId = n
   const task = resolveTask(where.root, { env })
   // Each start, resume or /clear is a new session; the dashboard adds up their tokens.
   if (task && sessionId) recordEvent(task.taskDir, 'orchestrator.session', { session: sessionId, file: sessionFile, source })
+  // Workers run under enkid unless herdr hosts them: a second session finds the one that is already up.
+  if (process.env.ENKI_BACKEND !== 'herdr') ensureDaemon().catch(() => {})
   try {
     ensureDashboardInBackground(join(pluginRoot, 'bin', 'enki'))
   } catch {

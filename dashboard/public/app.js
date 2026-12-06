@@ -565,8 +565,9 @@ window.addEventListener('resize', () => {
 /** "claude-sonnet-5-5" reads better as "Sonnet 5.5". */
 function shortModel(model) {
   if (!model) return '—'
-  const match = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(model)
-  if (!match) return model
+  const bare = model.replace(/^[^/]+\//, '') // pi names a model provider/id
+  const match = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(bare)
+  if (!match) return bare
   return `${match[1][0].toUpperCase()}${match[1].slice(1)} ${match[2]}${match[3] && match[3].length < 3 ? `.${match[3]}` : ''}`
 }
 
@@ -618,6 +619,7 @@ function agentCard(agent, lead) {
       : agent.state === 'done'
         ? 'Finished'
         : 'No step in progress'
+  const doing = agent.tool ? `${step} · ${agent.tool}` : step
   return h(
     'article',
     { class: `agent${lead ? ' agent--lead' : ''}${quiet}`, 'aria-label': `${role.label}: ${state.label}`, ...focusable(agent.role) },
@@ -629,7 +631,7 @@ function agentCard(agent, lead) {
       lead && h('span', { class: 'agent__lead-state' }, stateLabel(state)),
     ),
     !lead && stateLabel(state),
-    h('div', { class: 'agent__work' }, h('span', { class: 'agent__step' }, step)),
+    h('div', { class: 'agent__work' }, h('span', { class: 'agent__step' }, doing)),
     h(
       'div',
       { class: 'meter' },

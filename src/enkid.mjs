@@ -1,6 +1,6 @@
 // enkid: the one process per computer that owns the pi workers. The enki CLI runs once per command, so it asks this over a local socket.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { enkiHome } from './state.mjs'
 import { lastReply } from './transcript.mjs'
@@ -9,21 +9,36 @@ import { startWorker } from './workers.mjs'
 export const socketPath = () => join(enkiHome(), 'enkid.sock')
 const IDLE_EXIT_MS = () => Number(process.env.ENKI_DAEMON_IDLE_MS) || 10 * 60 * 1000
 
+const alive = () =>
+  new Promise(done => {
+    const probe = request({ socketPath: socketPath(), path: '/health', method: 'POST' }, response => { response.resume(); done(true) })
+    probe.on('error', () => done(false))
+    probe.end()
+  })
+
 /** Serves until shut down, or until it has had no workers for a while. */
-export function serve() {
+export async function serve() {
+  // A second daemon would take the socket from the first and its workers: if one answers, this one has nothing to do.
+  if (await alive()) process.exit(0)
   const agents = new Map() // name -> { worker, status: 'idle' | 'working', error, session }
   let lastBusy = Date.now()
 
   const status = name => {
     const agent = agents.get(name)
-    return agent?.worker.child.exitCode === null ? { agent_status: agent.status, error: agent.error } : null
+    return agent?.worker.child.exitCode === null ? { agent_status: agent.status, error: agent.error, tool: agent.tool } : null
   }
 
   async function start({ name, args, cwd, env, taskDir, role }) {
     if (status(name)) return { started: false }
     const worker = await startWorker({ taskDir, role, args, cwd, env })
     const session = args[args.indexOf('--session-dir') + 1]
-    agents.set(name, { worker, status: 'idle', error: null, session })
+    const agent = { worker, status: 'idle', error: null, session, tool: null }
+    // The worker's own events say what it is doing: no transcript reading needed.
+    worker.on(record => {
+      if (record.type === 'tool_execution_start') agent.tool = record.toolName ?? null
+      else if (record.type === 'tool_execution_end' || record.type === 'agent_settled') agent.tool = null
+    })
+    agents.set(name, agent)
     return { started: true }
   }
 

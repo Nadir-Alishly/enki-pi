@@ -1,4 +1,4 @@
 #!/usr/bin/env node
 import { serve } from '../src/enkid.mjs'
 
-serve()
+await serve()

@@ -22,6 +22,17 @@ function post(route, body = {}) {
   })
 }
 
+const spawnDaemon = () => spawn(process.execPath, [join(pluginRoot, 'bin', 'enkid')], { detached: true, stdio: 'ignore', env: process.env }).unref()
+
+/** Makes sure enkid is up without waiting for it: for a session that may need it soon. A running one is reused. */
+export async function ensure() {
+  try {
+    await post('health')
+  } catch {
+    spawnDaemon()
+  }
+}
+
 /** Connects to enkid, starting it detached when nothing answers, so it outlives this command. */
 async function daemon(route, body) {
   try {
@@ -29,7 +40,7 @@ async function daemon(route, body) {
   } catch (error) {
     if (error.code !== 'ENOENT' && error.code !== 'ECONNREFUSED') throw error
   }
-  spawn(process.execPath, [join(pluginRoot, 'bin', 'enkid')], { detached: true, stdio: 'ignore', env: process.env }).unref()
+  spawnDaemon()
   for (let tries = 0; tries < 50; tries++) {
     await new Promise(done => setTimeout(done, 100))
     try {
@@ -83,4 +94,10 @@ export async function listAgents() {
 }
 
 export const stopAgent = name => daemon('stop', { name })
-export const shutdown = () => post('shutdown').catch(() => {})
+export const running = () => post('health').then(() => true, () => false)
+
+/** Asks enkid to stop its workers and exit, and returns once it has. */
+export async function shutdown() {
+  await post('shutdown').catch(() => {})
+  for (let tries = 0; tries < 30 && (await running()); tries++) await new Promise(done => setTimeout(done, 100))
+}

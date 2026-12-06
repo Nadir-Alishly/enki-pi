@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { TokenCache } from '../dashboard/tokens.mjs'
 import { titleOf, windowFor } from '../dashboard/model.mjs'
 import { addUsage, emptyUsage } from '../dashboard/pricing.mjs'
+import * as rpc from '../src/agents-rpc.mjs'
 import { makeProject } from './helpers/harness.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -632,7 +633,7 @@ test('the Map page reads each repo’s codebase map from its checked-out branch,
 
 test('with enkid the agents’ states come from the daemon, and a lost daemon shows as errors', async t => {
   const project = makeProject()
-  const env = { ENKI_BACKEND: 'rpc', ENKI_PI_BIN: join(repoRoot, 'tests/helpers/fake-pi.mjs'), ENKI_DAEMON_IDLE_MS: '2000' }
+  const env = { ENKI_BACKEND: 'rpc', ENKI_PI_BIN: join(repoRoot, 'tests/helpers/fake-pi.mjs'), ENKI_DAEMON_IDLE_MS: '2000', FAKE_PI_DELAY: '1500' }
   t.after(() => project.enki(['daemon', 'stop'], env))
   assert.equal(project.enki(['task', 'new', 'demo'], env).code, 0)
   const dash = dashboardFor(t, project, env)
@@ -641,6 +642,15 @@ test('with enkid the agents’ states come from the daemon, and a lost daemon sh
   const agents = async () => (await (await dash.get(`/api/projects/proj1/tasks/${encodeURIComponent(id)}`)).json()).agents
   const scout = async () => (await agents()).find(agent => agent.role === 'scout').state
   assert.equal(await scout(), 'idle')
+  // A worker at work shows the tool it is using, from the daemon's own events.
+  const home = process.env.ENKI_HOME
+  process.env.ENKI_HOME = project.env.ENKI_HOME
+  t.after(() => (home === undefined ? delete process.env.ENKI_HOME : (process.env.ENKI_HOME = home)))
+  await rpc.submitPrompt('scout-demo', 'go')
+  const working = async () => (await agents()).find(agent => agent.role === 'scout')
+  assert.ok(await waitFor(async () => (await working()).tool === 'read'))
+  assert.equal((await working()).state, 'running')
+  assert.ok(await waitFor(async () => (await working()).tool === null && (await working()).state === 'idle'), 'and none when it is done')
   assert.equal(project.enki(['daemon', 'stop'], env).code, 0)
   assert.ok(await waitFor(async () => (await scout()) === 'error'), 'its worker died with the daemon')
 })

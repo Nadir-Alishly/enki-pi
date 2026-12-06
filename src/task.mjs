@@ -1661,7 +1661,20 @@ export async function resume({ root, slug }) {
     })
     recordEvent(task.taskDir, 'task.rebound', { from: previous, to: pane })
   }
-  return [await status({ root, slug }), `Plan: ${join(task.taskDir, task.approved ? 'approved-plan.md' : 'plan.md')}`].join('\n')
+  // enkid (and its workers) may have been lost since the task last ran: bring back the workers the task had, in their old conversations.
+  const revived = []
+  if (!useHerdr() && task.phase !== 'done') {
+    for (const role of Object.keys(task.agents ?? {})) {
+      if (await agents.getAgent(task.agents[role].name)) continue
+      try {
+        await startRole(task.taskDir, role)
+        revived.push(role)
+      } catch (error) {
+        revived.push(`${role} (${error.message.split('\n')[0]})`)
+      }
+    }
+  }
+  return [await status({ root, slug }), ...(revived.length ? [`Started again: ${revived.join(', ')}`] : []), `Plan: ${join(task.taskDir, task.approved ? 'approved-plan.md' : 'plan.md')}`].join('\n')
 }
 
 export async function setPhase({ root, slug, phase, abandon = false }) {

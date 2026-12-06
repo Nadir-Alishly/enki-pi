@@ -27,10 +27,12 @@ process.stdin.setEncoding('utf8').on('data', chunk => {
     out({ type: 'response', id: command.id, success: true, data: {} })
     if (command.type !== 'prompt') continue
     say('user', command.message)
+    out({ type: 'tool_execution_start', toolName: 'read' })
     setTimeout(() => {
+      out({ type: 'tool_execution_end', toolName: 'read' })
       say('assistant', `Fake worker (${args.includes('--continue') ? 'continued' : 'new'}) did it.`)
       out({ type: 'agent_settled' })
-    }, 300)
+    }, Number(process.env.FAKE_PI_DELAY) || 300)
   }
 })
 process.stdin.on('end', () => process.exit(0))
