@@ -60,13 +60,14 @@ export default function (pi: ExtensionAPI) {
   })
 
   for (const { run, ...tool } of TOOLS) {
-    pi.registerTool({ ...tool, execute: async (_id, params, _signal, _update, ctx) => text(await run({ cwd: ctx.cwd, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, kit: ctx.mode === 'tui' ? await import('@earendil-works/pi-tui') : null, ...(params as object) })) } as never)
+    pi.registerTool({ ...tool, promptSnippet: tool.description.split(/(?<=\.)\s/)[0], execute: async (_id, params, _signal, _update, ctx) => text(await run({ cwd: ctx.cwd, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, kit: ctx.mode === 'tui' ? await import('@earendil-works/pi-tui') : null, ...(params as object) })) } as never)
   }
 
   // enki ask, wait and verify run for minutes or hours: they run on the side, and the orchestrator is woken when they exit.
   pi.registerTool({
     name: 'enki_background',
     label: 'Enki background',
+    promptSnippet: 'Run `enki ask`, `enki wait` or `enki verify` without waiting for them.',
     description: 'Run `enki ask`, `enki wait` or `enki verify` without waiting. args is the command after `enki`, e.g. ["ask","coder","briefs/b1.md","--step","1"]. It returns at once; when the command exits you get its output as a new message. Start every ready step in one message to run them in parallel.',
     parameters: { type: 'object', properties: { args: { type: 'array', items: { type: 'string' } } }, required: ['args'] },
     execute: async (_id: string, params: { args: string[] }, _s: unknown, _u: unknown, ctx: { cwd: string }) =>

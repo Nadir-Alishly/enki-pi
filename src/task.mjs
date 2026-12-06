@@ -1447,8 +1447,8 @@ function changeApproval(task, step, outcome, note) {
   if (!allowed.includes(outcome)) {
     throw new EnkiError(
       spec
-        ? 'The user approves the spec only by choosing Approve in enki_present. What they can send back is: enki outcome spec-approval changes --by user --note "<their words>"'
-        : 'The user approves a plan only by choosing Approve in enki_present. What they can send back is changes to how it\'s built, or to what is built: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"',
+        ? 'The user approves the spec only by choosing Approve in the enki_present tool, which is one of your tools: call it. What they can send back is: enki outcome spec-approval changes --by user --note "<their words>"'
+        : 'The user approves a plan only by choosing Approve in the enki_present tool, which is one of your tools: call it. What they can send back is changes to how it\'s built, or to what is built: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"',
       EXIT.usage,
     )
   }
