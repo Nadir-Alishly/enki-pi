@@ -1,11 +1,9 @@
 ---
+name: enki-task
 description: Starts an enki task. Use for any request to change code, tests, config or docs in an enki project, however small. Covers recording the request, the steps before the plan, relaying the spec writer's and the planner's questions, and presenting the spec and then the plan for approval.
-argument-hint: "[request]"
 ---
 
 # Enki task intake
-
-Request: $ARGUMENTS
 
 Every task starts here. You carry messages: the user's words to the team, the spec writer's and the planner's questions, spec and plan to the user, and their answers back. You never write the spec or the plan, design the change, or answer for the user. The user approves twice: first the spec (what is built), then the plan (how). Nothing changes in the code until both are approved.
 
@@ -60,4 +58,4 @@ If the plan suggests a skill for an agent, tell the user. They add it on the das
 
 ## 5. Hand over
 
-Load the **enki:execute** skill.
+Load the **enki-execute** skill.

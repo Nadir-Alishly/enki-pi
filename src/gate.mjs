@@ -47,6 +47,8 @@ export function gate({ call, cwd, env = process.env }) {
   try {
     const taskDir = env.ENKI_TASK
     const { worker, root } = where
+    // The orchestrator's tools drive the workflow: a worker that sees them anyway must not use them.
+    if (worker && call.tool.startsWith('enki_')) return refuse(`${call.tool} is the orchestrator's. Report in your reply instead.`)
     if (worker && (!root || !taskDir)) return refuse('This worker is missing ENKI_PROJECT or ENKI_TASK.')
     const state = worker ? readState(taskDir) : resolveTask(root, { env })
     const config = state ? loadTaskConfig(state) : loadProjectConfig(root)

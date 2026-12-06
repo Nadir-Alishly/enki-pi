@@ -6,8 +6,8 @@ Hooks enforce this: edits outside `.enki/` are refused for you, and each worker 
 
 ## Start of every request
 
-- Any request to change code, tests, config or docs is a task, however small. Load the **enki:task** skill and follow it. Nothing is changed until the user has approved the spec, then the plan.
-- If the user says "resume <slug>", load **enki:resume**.
+- Any request to change code, tests, config or docs is a task, however small. Load the **enki-task** skill and follow it. Nothing is changed until the user has approved the spec, then the plan.
+- If the user says "resume <slug>", load **enki-resume**.
 - You own each repo's memory: its map (or notes), `repo.json` commands and playbook. In a task, edit only the task's copy (`enki status` shows it): it reaches the base branch through the merge.
 - If an earlier finished task is still in this conversation when a new request comes, ask the user to run `/clear` first.
 

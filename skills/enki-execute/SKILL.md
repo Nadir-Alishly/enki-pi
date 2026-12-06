@@ -1,4 +1,5 @@
 ---
+name: enki-execute
 description: Runs an approved enki task through its workflow, from the baseline to the end, briefing each step the workflow makes ready and handling hand-offs. Use after plan approval.
 ---
 
@@ -50,8 +51,8 @@ An outcome the workflow doesn't wire anywhere comes to you, the orchestrator: QA
 
 A loop that hit its limit can only go on through the user. A step handed to you more than its limit (2 by default) stops the task: tell the user what's open.
 
-If an agent finds the plan is wrong, pause and tell the user. With their words, send it back to the planner: `enki outcome approval change-plan --by user --note "<their words>"`. If what's wrong is what was asked for, not how, it goes to the spec writer instead: `enki outcome approval change-spec --by user --note "<their words>"`. Either stops the work on the old plan once nothing is running, and what comes back needs the user's approval through plan mode, as in **enki:task**.
+If an agent finds the plan is wrong, pause and tell the user. With their words, send it back to the planner: `enki outcome approval change-plan --by user --note "<their words>"`. If what's wrong is what was asked for, not how, it goes to the spec writer instead: `enki outcome approval change-spec --by user --note "<their words>"`. Either stops the work on the old plan once nothing is running, and what comes back needs the user's approval through plan mode, as in **enki-task**.
 
 ## 4. Finish
 
-When a step's result or `enki next` says the workflow has reached its end, load the **enki:report** skill.
+When a step's result or `enki next` says the workflow has reached its end, load the **enki-report** skill.

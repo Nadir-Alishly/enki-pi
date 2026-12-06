@@ -39,7 +39,7 @@ test('the extension blocks through pi’s tool_call and records the worker live'
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
   const handlers = {}
-  extension({ on: (name, handler) => { handlers[name] = handler } })
+  extension({ on: (name, handler) => { handlers[name] = handler }, registerTool() {}, registerCommand() {} })
   Object.assign(process.env, worker(project, 'scout'))
   try {
     handlers.session_start({ reason: 'startup' }, {})

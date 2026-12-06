@@ -1,4 +1,5 @@
 ---
+name: enki-report
 description: Finishes an enki task by updating each repo's map (or notes), writing the end-of-task report and rating the orchestration.
 ---
 
@@ -21,7 +22,7 @@ Keep entries short and factual. Fix or delete entries that turned out wrong. Don
 
 ## 2. Write the report
 
-Run `enki phase reporting`. Fill in `${CLAUDE_PLUGIN_ROOT}/templates/report.md` and save it as `<task folder>/report.md`.
+Run `enki phase reporting`. Fill in `$ENKI_ROOT/templates/report.md` (the Enki package) and save it as `<task folder>/report.md`.
 
 ## 3. Rate the orchestration
 

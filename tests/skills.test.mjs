@@ -214,7 +214,7 @@ test('workers cannot look up or change skills', () => {
 test('the orchestrator keeps its skills, because only workers get the flag', () => {
   const project = makeProject()
   const context = project.hook('session-start', { source: 'startup' }).json.hookSpecificOutput.additionalContext
-  assert.match(context, /enki:task/)
+  assert.match(context, /enki-task/)
 })
 
 test('skill names on a step are checked with the workflow', async () => {

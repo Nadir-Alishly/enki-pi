@@ -1,6 +1,6 @@
 // The `enki` command. Output is short on purpose: it lands in the orchestrator's context.
 import { execFileSync, spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { ConfigError, DEFAULTS, findProjectRoot, ROLES } from './config.mjs'
@@ -296,7 +296,7 @@ const commands = {
         ...state.worktrees.map(tree => (tree.continued ? `Continues branch ${tree.branch}, at ${tree.base.commit.slice(0, 7)}` : `Branch ${tree.branch}, from ${tree.base.branch}`)),
         ...(state.continues?.slug ? [`Earlier task: ${state.continues.taskDir} (its spec.md, or requirements.md for older tasks, its approved plan and report are what's already there)`] : []),
         `Tab: ${state.herdr.tab}`,
-        `Next: write the user's request to ${state.taskDir}/request.md in their own words, then: enki next`,
+        existsSync(join(state.taskDir, 'request.md')) ? `request.md holds the user's request as typed; add anything they pointed to. Next: enki next` : `Next: write the user's request to ${state.taskDir}/request.md in their own words, then: enki next`,
       ].join('\n'),
     )
   },

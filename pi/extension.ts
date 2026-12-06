@@ -1,10 +1,23 @@
 // Enki's pi extension: loads in the orchestrator and in every worker.
+import { delimiter, join } from 'node:path'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
+import { findProjectRoot } from '../src/config.mjs'
 import { gate } from '../src/gate.mjs'
 import { toPolicyCall } from '../src/host-tools.mjs'
+import { loadProjectConfig } from '../src/memory.mjs'
+import { pluginRoot } from '../src/paths.mjs'
+import { savePendingRequest } from '../src/request.mjs'
 import { orchestratorPrompt, startOrchestratorSession, startWorkerSession } from '../src/session.mjs'
+import { initProject, status } from '../src/task.mjs'
+import { TOOLS } from '../src/tools.mjs'
+
+const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }], details: {} })
 
 export default function (pi: ExtensionAPI) {
+  // `enki` must resolve in the bash tool, in the orchestrator and in workers alike.
+  process.env.ENKI_ROOT = pluginRoot
+  process.env.PATH = `${join(pluginRoot, 'bin')}${delimiter}${process.env.PATH ?? ''}`
+
   pi.on('session_start', (event, ctx) => {
     startWorkerSession({ source: event.reason ?? null })
     // shortcut: a failure here only skips the dashboard link and session record; the policy gate never depends on it.
@@ -15,13 +28,13 @@ export default function (pi: ExtensionAPI) {
 
   // Worked out each turn, so a task bound or finished mid-session shows up without a restart.
   pi.on('before_agent_start', (event, ctx) => {
-    let text: string | null = null
+    let prompt: string | null = null
     try {
-      text = orchestratorPrompt({ cwd: ctx.cwd })
+      prompt = orchestratorPrompt({ cwd: ctx.cwd })
     } catch (error) {
-      text = `Enki: failed to load the orchestrator role: ${(error as Error).message}`
+      prompt = `Enki: failed to load the orchestrator role: ${(error as Error).message}`
     }
-    if (text) event.systemPromptOptions.sections.enki = text
+    if (prompt) event.systemPromptOptions.sections.enki = prompt
   })
 
   pi.on('tool_call', (event, ctx) => {
@@ -32,5 +45,52 @@ export default function (pi: ExtensionAPI) {
       reason = `enki: The policy check failed (${(error as Error).message}), so this call is refused.`
     }
     if (reason) return { block: true, reason }
+  })
+
+  for (const { run, ...tool } of TOOLS) {
+    pi.registerTool({ ...tool, execute: async (_id, params, _signal, _update, ctx) => text(await run({ cwd: ctx.cwd, ...(params as object) })) } as never)
+  }
+
+  // Setup is code: the command creates .enki/, then the model looks at the project and asks what it can't tell.
+  pi.registerCommand('enki-init', {
+    description: 'Set up Enki in this project',
+    handler: async (_args, ctx) => {
+      const created = initProject(findProjectRoot(ctx.cwd) ?? ctx.cwd)
+      ctx.ui.notify(created.length > 0 ? `Created ${created.join(', ')}` : 'Already initialized.', 'info')
+      pi.sendUserMessage('/skill:enki-init', { expandPromptTemplates: true })
+    },
+  })
+
+  // The request is kept by code, word for word, before the model sees it.
+  pi.registerCommand('enki-task', {
+    description: 'Start an Enki task: /enki-task <what you want changed>',
+    handler: async (args, ctx) => {
+      const root = findProjectRoot(ctx.cwd)
+      if (!root) return ctx.ui.notify('Not an Enki project (no .enki/config.json). Run /enki-init first.', 'error')
+      if (args.trim()) savePendingRequest(loadProjectConfig(root).id, args)
+      pi.sendUserMessage(`/skill:enki-task ${args}`.trim(), { expandPromptTemplates: true })
+    },
+  })
+
+  pi.registerCommand('enki-resume', {
+    description: 'Resume an Enki task: /enki-resume <slug>',
+    handler: async (args, ctx) => {
+      if (!findProjectRoot(ctx.cwd)) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
+      pi.sendUserMessage(`/skill:enki-resume ${args}`.trim(), { expandPromptTemplates: true })
+    },
+  })
+
+  // No model turn needed.
+  pi.registerCommand('enki-status', {
+    description: 'Show the state of the current Enki task',
+    handler: async (_args, ctx) => {
+      const root = findProjectRoot(ctx.cwd)
+      if (!root) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
+      try {
+        ctx.ui.notify(await status({ root }), 'info')
+      } catch (error) {
+        ctx.ui.notify((error as Error).message, 'error')
+      }
+    },
   })
 }

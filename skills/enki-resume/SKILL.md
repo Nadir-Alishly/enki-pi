@@ -1,11 +1,9 @@
 ---
+name: enki-resume
 description: Resumes an enki task after /clear, compaction or a new session, from its recorded phase.
-argument-hint: "<slug>"
 ---
 
 # Enki resume
-
-Task: $ARGUMENTS
 
 1. Run `enki resume <slug>`. It binds the task to this session and prints the phase, agents and next step.
 2. Read the task's `request.md`, `spec.md` if the spec is approved and `approved-plan.md` if the plan is, then the latest report files you need. Before approval, `enki next` says whether a step is ready, or the spec or the plan waits for the user.

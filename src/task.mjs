@@ -22,6 +22,7 @@ import { commitMessage, createWorktrees, finishWorktrees, git, installDependenci
 import { ensureDashboard } from './dashboard.mjs'
 import { copyDatabase, DatabaseError, databaseEnv, dropDatabase, fill, planDatabase, taskToken } from './database.mjs'
 import { writeRoleFile, writeRules } from './rules.mjs'
+import { takePendingRequest } from './request.mjs'
 import { createState, enkiHome, listTasks, PHASES, readEvents, readState, recordEvent, registerProject, resolveTask, tasksDir, updateState, writeJsonAtomic } from './state.mjs'
 
 export const SLUG = /^[a-z][a-z0-9-]{0,22}$/
@@ -461,6 +462,8 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   // The run starts now: Start passes the request on, so the first steps are queued for their briefs.
   const state = createState({ taskDir, slug, branch, projectId, projectRoot: root, repos, worktrees, env, team: snapshotTeam(taskDir, chosen.team), workflow: chosen.workflow.id, run: startRun(chosen.workflow), orchestratorPane: process.env.HERDR_PANE_ID ?? null, continues: continues && { branch: continues.branch, slug: continues.slug ?? null, taskDir: continues.taskDir ?? null } })
   registerProject({ id: projectId, root })
+  // /enki-task kept the user's words before the name was known: they become request.md as typed.
+  takePendingRequest(projectId, taskDir)
   writeRules(state, config)
   recordEvent(taskDir, 'task.created', { slug, repos: repos.map(repo => repo.name), worktrees: worktrees.map(tree => ({ path: tree.path, branch: tree.branch, base: tree.base, continued: Boolean(tree.continued) })), continues: state.continues, ports, memory: memoryNotes })
   // The orchestrator's own Claude session, so the dashboard can count its tokens too.

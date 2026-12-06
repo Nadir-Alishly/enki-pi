@@ -1,0 +1,61 @@
+// The orchestrator's typed tools: the same actions as `enki next`, `enki phase` and `enki resume|outcome`, with fixed inputs.
+import { findProjectRoot } from './config.mjs'
+import { resolveTask } from './state.mjs'
+import * as task from './task.mjs'
+import { EnkiError } from './task.mjs'
+
+const rootOf = cwd => {
+  const root = findProjectRoot(cwd)
+  if (!root) throw new EnkiError('This is not an enki project: no .enki/config.json here or above.')
+  return root
+}
+
+export const next = ({ cwd }) => task.next({ root: rootOf(cwd) })
+
+export async function phase({ cwd, phase: name, abandon }) {
+  const { phase: reached, notes } = await task.setPhase({ root: rootOf(cwd), phase: name, abandon })
+  return [`Phase: ${reached}`, ...notes].join('\n')
+}
+
+/** Sends a step that is with the orchestrator back to work, or records an outcome the user decided. */
+export function handoff({ cwd, action, step, note, outcome, by }) {
+  const root = rootOf(cwd)
+  if (action === 'resume') return task.resumeHandedOff({ root, step, note })
+  if (!outcome) throw new EnkiError('enki_handoff outcome needs "outcome".')
+  return task.overrideOutcome({ root, step, outcome, by, note: note ?? null })
+}
+
+export const TOOLS = [
+  {
+    name: 'enki_next',
+    label: 'Enki next',
+    description: 'List the workflow steps that are ready, running, waiting or with you, and what sent them work. Same as `enki next`.',
+    parameters: { type: 'object', properties: {} },
+    run: next,
+  },
+  {
+    name: 'enki_phase',
+    label: 'Enki phase',
+    description: 'Move the task to a phase (baseline, coding, notes, reporting, done...). Same as `enki phase <name>`. abandon: only if the user drops the task.',
+    parameters: { type: 'object', properties: { phase: { type: 'string' }, abandon: { type: 'boolean' } }, required: ['phase'] },
+    run: phase,
+  },
+  {
+    name: 'enki_handoff',
+    label: 'Enki hand-off',
+    description:
+      'Deal with a step that is with you. action "resume": send it back to work with a note for its next brief (`enki resume <step> --note`). action "outcome": record the outcome the user decided, with by "user" and only on their words (`enki outcome <step> <outcome> --by user`).',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['resume', 'outcome'] },
+        step: { type: 'string' },
+        note: { type: 'string' },
+        outcome: { type: 'string' },
+        by: { type: 'string', enum: ['user'] },
+      },
+      required: ['action', 'step'],
+    },
+    run: handoff,
+  },
+]
