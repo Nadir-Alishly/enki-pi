@@ -22,9 +22,10 @@ import { LibraryError } from './library.mjs'
 import { loadRoles, stepCapabilities } from './agents.mjs'
 import { phasesOf, readWorkflowSnapshot, upgradeWorkflow, workflowProblems } from './workflow.mjs'
 import { readState, resolveTask } from './state.mjs'
+import * as rpc from './agents-rpc.mjs'
 import { loadSecrets, removeSecret, setSecret } from './secrets.mjs'
 
-const USAGE = `enki: orchestration for pi on herdr
+const USAGE = `enki: orchestration for pi
 
 Setup     enki doctor | enki init | enki validate | enki skills [--available]
 Task      enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|branch>]
@@ -45,6 +46,7 @@ Workflows enki workflow list | show <id> | use <id> | copy <id> <new-id> [--to l
           enki workflow export <id> [--out <file>] | validate <file> | import <file> --by user
 Agents    enki agent list | show <id> | copy <id> <new-id> | export <id> [--out <file>]
           enki agent validate <file> | import <file> --by user
+Workers   enki daemon stop|status (enkid owns the pi workers)
 Dashboard enki dashboard [--open] | enki dashboard status|stop|link
 Browser   enki playwright status | enki playwright install [--browser]
 
@@ -132,9 +134,11 @@ async function doctor() {
   const add = (ok, label, detail = '') => checks.push({ ok, label, detail })
   const major = Number(process.versions.node.split('.')[0])
   add(major >= 22, `Node ${process.versions.node}`, major >= 22 ? '' : 'Node 22 or newer is required')
-  const herdrVersion = await herdr.version().catch(() => null)
-  add(Boolean(herdrVersion), herdrVersion ?? 'herdr', herdrVersion ? '' : 'not found: install it from https://herdr.dev')
-  add(herdr.inHerdr(), 'Running inside herdr', herdr.inHerdr() ? '' : 'start herdr, then run pi in a pane')
+  if (process.env.ENKI_BACKEND === 'herdr') {
+    const herdrVersion = await herdr.version().catch(() => null)
+    add(Boolean(herdrVersion), herdrVersion ?? 'herdr', herdrVersion ? '' : 'not found: install it from https://herdr.dev')
+    add(herdr.inHerdr(), 'Running inside herdr', herdr.inHerdr() ? '' : 'start herdr, then run pi in a pane')
+  }
   const pi = versionOf(process.env.ENKI_PI_BIN || 'pi')
   add(Boolean(pi), pi ? `pi ${pi}` : 'pi', pi ? '' : 'not found on PATH: install it from https://pi.dev')
   // Workers load the extension from the installed package (or from ENKI_DEV_PLUGIN_DIR when working on enki itself).
@@ -300,10 +304,16 @@ const commands = {
         `Folder: ${state.taskDir}`,
         ...state.worktrees.map(tree => (tree.continued ? `Continues branch ${tree.branch}, at ${tree.base.commit.slice(0, 7)}` : `Branch ${tree.branch}, from ${tree.base.branch}`)),
         ...(state.continues?.slug ? [`Earlier task: ${state.continues.taskDir} (its spec.md, or requirements.md for older tasks, its approved plan and report are what's already there)`] : []),
-        `Tab: ${state.herdr.tab}`,
+        ...(state.herdr.tab ? [`Tab: ${state.herdr.tab}`] : []),
         existsSync(join(state.taskDir, 'request.md')) ? `request.md holds the user's request as typed; add anything they pointed to. Next: enki next` : `Next: write the user's request to ${state.taskDir}/request.md in their own words, then: enki next`,
       ].join('\n'),
     )
+  },
+  async daemon(args) {
+    if (!['stop', 'status'].includes(args[0])) throw new EnkiError('Usage: enki daemon stop|status', EXIT.usage)
+    const up = await rpc.getAgent('-').then(() => true, () => false)
+    if (args[0] === 'stop') await rpc.shutdown()
+    else console.log(up ? 'enkid is running' : 'enkid is not running')
   },
   async team(args, flags) {
     const root = requireRoot()

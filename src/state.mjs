@@ -148,7 +148,10 @@ export function listTasks(root) {
   return tasks
 }
 
-/** A worker's task comes from its environment, an orchestrator's from its herdr pane. */
+/** What binds a task to its orchestrator: its herdr pane, else its pi session. */
+export const orchestratorKey = (env = process.env) => env.HERDR_PANE_ID ?? env.PI_SESSION_ID ?? null
+
+/** A worker's task comes from its environment, an orchestrator's from its herdr pane or pi session. */
 export function resolveTask(root, { slug, env = process.env } = {}) {
   if (slug) {
     const matches = listTasks(root).filter(task => task.slug === slug || task.id === slug || task.branch === slug)
@@ -156,8 +159,9 @@ export function resolveTask(root, { slug, env = process.env } = {}) {
     return matches[0] ?? null
   }
   if (env.ENKI_TASK && existsSync(statePath(env.ENKI_TASK))) return readState(env.ENKI_TASK)
-  if (!root || !env.HERDR_PANE_ID) return null
-  const bound = listTasks(root).filter(task => task.orchestratorPane === env.HERDR_PANE_ID && task.phase !== 'done')
+  const key = orchestratorKey(env)
+  if (!root || !key) return null
+  const bound = listTasks(root).filter(task => task.orchestratorPane === key && task.phase !== 'done')
   return bound[bound.length - 1] ?? null
 }
 

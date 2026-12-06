@@ -1,34 +1,16 @@
 // Worker backend: one `pi --mode rpc` subprocess per role, driven over JSONL.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
-import { pluginRoot } from './paths.mjs'
 import { readEvents } from './state.mjs'
 
 const DIALOGS = new Set(['select', 'confirm', 'input', 'editor'])
 
-/** The pi command line for one worker. Model and thinking are pi's own: unset means the user's pi default. */
-export function workerArgs({ taskDir, model, thinking, tools, roleFile }) {
-  return [
-    '--mode', 'rpc',
-    '-e', join(pluginRoot, 'pi/extension.ts'),
-    '--session-dir', join(taskDir, 'sessions'),
-    // Project-local .pi/ files must not put a trust prompt in front of a worker nobody watches.
-    '--no-approve',
-    '--no-skills',
-    ...(model ? ['--model', model] : []),
-    ...(thinking ? ['--thinking', thinking] : []),
-    ...(tools ? ['--tools', tools.join(',')] : []),
-    ...(roleFile ? ['--append-system-prompt', roleFile] : []),
-  ]
-}
-
-/** Starts a worker and resolves once its extension reported live (worker.hooks_ready), or rejects after readyTimeout. */
-export async function startWorker({ taskDir, projectRoot, role, cwd = projectRoot, bin = process.env.ENKI_PI_BIN || 'pi', readyTimeout = 30000, ...rest }) {
+/** Starts a worker (`pi --mode rpc` plus args) and resolves once its extension reported live (worker.hooks_ready), or rejects after readyTimeout. */
+export async function startWorker({ taskDir, role, args, cwd, env = {}, bin = process.env.ENKI_PI_BIN || 'pi', readyTimeout = 30000 }) {
   const since = new Date().toISOString()
-  const child = spawn(bin, workerArgs({ taskDir, ...rest }), {
+  const child = spawn(bin, ['--mode', 'rpc', ...args], {
     cwd,
-    env: { ...process.env, ENKI_PROJECT: projectRoot, ENKI_TASK: taskDir, ENKI_ROLE: role },
+    env: { ...process.env, ...env, ENKI_TASK: taskDir, ENKI_STEP: role },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   const pending = new Map()
@@ -83,6 +65,7 @@ export async function startWorker({ taskDir, projectRoot, role, cwd = projectRoo
 
   return {
     child,
+    stderr: () => stderr,
     on: listener => (listeners.add(listener), () => listeners.delete(listener)),
     /** Sends a prompt and resolves when pi will do no more on its own. A provider error ends the run normally, so it is thrown here. */
     async prompt(message) {

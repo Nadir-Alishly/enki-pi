@@ -307,3 +307,18 @@ test('usage errors', async () => {
   assert.equal(project.enki(['server', 'dance']).code, 2)
   assert.equal(project.enki(['server', 'start', '--repo', 'nope']).code, 2)
 })
+
+test('without herdr the server runs as a process of its own, and stop takes it down', async t => {
+  const { project, port } = await setup('default')
+  const env = { ENKI_BACKEND: 'rpc' }
+  t.after(() => project.enki(['server', 'stop'], env))
+  const started = project.enki(['server', 'start'], env)
+  assert.equal(started.code, 0, started.err)
+  assert.ok(await up(port))
+  const { pid, tab } = project.state('demo').servers.web
+  assert.ok(pid > 0 && tab === null)
+  assert.equal(project.herdr.calls('pane', 'run').length, 0)
+  assert.equal(project.enki(['server', 'stop'], env).code, 0)
+  for (let tries = 0; tries < 20 && (await up(port)); tries++) await new Promise(done => setTimeout(done, 100))
+  assert.equal(await up(port), false)
+})

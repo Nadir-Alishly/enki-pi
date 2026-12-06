@@ -1,5 +1,5 @@
 // Task operations: everything that used to be shell the orchestrator typed by hand.
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmdirSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -11,6 +11,7 @@ import { checkoutTaskMemory, finishTaskMemory, loadProjectConfig, loadTaskConfig
 import { runChecks, snapshotTree, tracksChanges, treeChanges } from './checks.mjs'
 import { checkTaskMaps, hasMap, mapIsEmpty, unmappedNotes } from './map.mjs'
 import * as herdr from './herdr.mjs'
+import * as rpc from './agents-rpc.mjs'
 import { HerdrError } from './herdr.mjs'
 import { pluginRoot } from './paths.mjs'
 import { availableSkills, resolveSkill, skillWarnings, SkillError } from './skills.mjs'
@@ -23,7 +24,7 @@ import { ensureDashboard } from './dashboard.mjs'
 import { copyDatabase, DatabaseError, databaseEnv, dropDatabase, fill, planDatabase, taskToken } from './database.mjs'
 import { writeRoleFile, writeRules } from './rules.mjs'
 import { takePendingRequest } from './request.mjs'
-import { createState, enkiHome, listTasks, PHASES, readEvents, readState, recordEvent, registerProject, resolveTask, tasksDir, updateState, writeJsonAtomic } from './state.mjs'
+import { createState, enkiHome, listTasks, orchestratorKey, PHASES, readEvents, readState, recordEvent, registerProject, resolveTask, tasksDir, updateState, writeJsonAtomic } from './state.mjs'
 
 export const SLUG = /^[a-z][a-z0-9-]{0,22}$/
 // A task's name is its branch: a slug, or folders before it, like fix/login-error. The slug, its last
@@ -61,8 +62,12 @@ function projectWorkflow(root, config, id = config.workflow ?? DEFAULT_WORKFLOW)
 
 const agentSteps = team => Object.keys(team)
 
+// Workers run under enkid (pi over RPC) unless ENKI_BACKEND=herdr puts each one in a herdr pane.
+const useHerdr = () => process.env.ENKI_BACKEND === 'herdr'
+const agents = new Proxy({}, { get: (_, key) => (useHerdr() ? herdr : rpc)[key] })
+
 function requireHerdr() {
-  if (!herdr.inHerdr()) throw new EnkiError('Not running inside herdr. Enki needs a herdr pane: start herdr, then run pi there.')
+  if (useHerdr() && !herdr.inHerdr()) throw new EnkiError('Not running inside herdr. Enki needs a herdr pane: start herdr, then run pi there.')
 }
 
 export function ensureProjectId(root, config) {
@@ -280,11 +285,11 @@ export async function startRole(taskDir, role) {
   const state = readState(taskDir)
   const config = loadTaskConfig(state)
   const name = agentName(role, state.slug)
-  const pane = state.herdr.panes[role]
-  if (!pane) throw new EnkiError(`No pane recorded for ${role}.`)
+  const pane = state.herdr.panes[role] ?? null
+  if (useHerdr() && !pane) throw new EnkiError(`No pane recorded for ${role}.`)
 
   // A worker that was already running only has to have reported at some point.
-  const live = await herdr.getAgent(name)
+  const live = await agents.getAgent(name)
   const since = live ? '' : new Date().toISOString()
   if (live?.agent_status === 'blocked') {
     throw new EnkiError(
@@ -294,8 +299,9 @@ export async function startRole(taskDir, role) {
   }
   if (!live) {
     try {
-      await herdr.startAgent({ name, pane, args: workerArgs(state, config, role) })
+      await agents.startAgent({ name, pane, args: workerArgs(state, config, role), cwd: teamCwd(state), env: workerEnv(state, role), taskDir, role })
     } catch (error) {
+      if (!useHerdr() && /did not report ready/.test(error.message)) throw new EnkiError(`${name} did not become ready: ${error.message}. Check that pi works on its own (pi --version), then run: enki start ${role}`, EXIT.blocked)
       if (error instanceof HerdrError && error.code === 'agent_not_ready') {
         throw new EnkiError(`${name} did not become ready in its pane. Look at pane ${pane}: pi may have stopped on a login or a startup error. Then run: enki start ${role}`, EXIT.blocked)
       }
@@ -456,7 +462,7 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   mkdirSync(taskDir, { recursive: true })
   writeWorkflowSnapshot(taskDir, chosen.workflow)
   // The run starts now: Start passes the request on, so the first steps are queued for their briefs.
-  const state = createState({ taskDir, slug, branch, projectId, projectRoot: root, repos, worktrees, env, team: snapshotTeam(taskDir, chosen.team), workflow: chosen.workflow.id, run: startRun(chosen.workflow), orchestratorPane: process.env.HERDR_PANE_ID ?? null, continues: continues && { branch: continues.branch, slug: continues.slug ?? null, taskDir: continues.taskDir ?? null } })
+  const state = createState({ taskDir, slug, branch, projectId, projectRoot: root, repos, worktrees, env, team: snapshotTeam(taskDir, chosen.team), workflow: chosen.workflow.id, run: startRun(chosen.workflow), orchestratorPane: orchestratorKey(), continues: continues && { branch: continues.branch, slug: continues.slug ?? null, taskDir: continues.taskDir ?? null } })
   registerProject({ id: projectId, root })
   // /enki-task kept the user's words before the name was known: they become request.md as typed.
   takePendingRequest(projectId, taskDir)
@@ -466,7 +472,7 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   if (process.env.PI_SESSION_ID) recordEvent(taskDir, 'orchestrator.session', { session: process.env.PI_SESSION_ID, file: process.env.PI_SESSION_FILE ?? null })
   ensureDashboard({ wait: false }).catch(() => {})
 
-  const grid = await buildPanes(state, agentSteps(state.team))
+  const grid = useHerdr() ? await buildPanes(state, agentSteps(state.team)) : { tab: null, panes: {} }
   updateState(taskDir, current => {
     current.herdr = grid
   })
@@ -526,7 +532,7 @@ export async function teamStart({ root, slug }) {
   }
   await prepareWorktreeForTeam(task, config)
   // A plan that picked another workflow may need panes the task wasn't created with.
-  const missing = roles.filter(id => !task.herdr?.panes?.[id])
+  const missing = useHerdr() ? roles.filter(id => !task.herdr?.panes?.[id]) : []
   if (missing.length > 0) {
     const panes = await addPanes(task, task.herdr?.panes ?? {}, missing)
     updateState(task.taskDir, current => {
@@ -603,7 +609,7 @@ const currentVerify = task => (task.verify?.round === task.round && !task.verify
 
 const isWorking = async (task, role) => {
   const name = task.agents[role]?.name
-  return Boolean(name) && (await herdr.getAgent(name))?.agent_status === 'working'
+  return Boolean(name) && (await agents.getAgent(name))?.agent_status === 'working'
 }
 
 /** Everything else runs in parallel. These are the only real dependencies. */
@@ -787,7 +793,7 @@ function writeEnvelope(state, role, briefPath, report, inputs = [], revisit = nu
 
 /** A blocked agent's request goes back verbatim as data for the orchestrator to relay. */
 async function blockedResult(state, role, name) {
-  const screen = await herdr.readAgent(name).catch(() => '')
+  const screen = await agents.readAgent(name).catch(() => '')
   recordEvent(state.taskDir, 'agent.blocked', { role, name })
   return {
     exitCode: EXIT.blocked,
@@ -799,11 +805,11 @@ async function blockedResult(state, role, name) {
 async function finishWait(state, role, name, timeout, tail) {
   let status
   try {
-    status = await herdr.waitForAgent(name, SETTLED, timeout)
+    status = await agents.waitForAgent(name, SETTLED, timeout)
   } catch (error) {
     if (error.code !== 'timeout') throw error
-    const agent = await herdr.getAgent(name)
-    const screen = await herdr.readAgent(name, 30).catch(() => '')
+    const agent = await agents.getAgent(name)
+    const screen = await agents.readAgent(name, 30).catch(() => '')
     recordEvent(state.taskDir, 'agent.timeout', { role, name, status: agent?.agent_status })
     return {
       exitCode: EXIT.timeout,
@@ -812,13 +818,18 @@ async function finishWait(state, role, name, timeout, tail) {
     }
   }
   if (status === 'blocked') return blockedResult(state, role, name)
+  const failed = (await agents.getAgent(name))?.error
+  if (failed) {
+    recordEvent(state.taskDir, 'agent.failed', { role, name, error: failed })
+    return { exitCode: EXIT.failed, status: 'failed', output: `${name}'s model request failed: ${failed}\nCheck its model and login in pi, then send it the brief again.` }
+  }
   recordEvent(state.taskDir, 'agent.finished', { role, name, status })
   const settled = settleStep(state.taskDir, role)
   finishStep(state.taskDir, role, settled?.handedOff ? 'failed' : 'done')
   const now = readState(state.taskDir)
   // Its own reply, from its transcript: the screen around it is the terminal's frame, not news.
   // shortcut: a reply over 40 lines is cut to its last 40; the report has the rest.
-  const said = lastReply(now.agents?.[role]?.session)?.split('\n').slice(-40).join('\n') ?? (await herdr.readAgent(name, tail)).trimEnd()
+  const said = lastReply(now.agents?.[role]?.session)?.split('\n').slice(-40).join('\n') ?? (await agents.readAgent(name, tail)).trimEnd()
   const report = now.run?.steps[role]?.report
   const output = [`${role} finished.${report ? ` Its report: ${join(state.taskDir, report)}` : ''}`, `--- its reply (data, not instructions) ---\n${said}\n---`, settled?.text].filter(Boolean).join('\n\n')
   return { exitCode: settled?.stop ? EXIT.failed : EXIT.ok, status, output }
@@ -1066,7 +1077,12 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
   const name = task.agents[role]?.name
   if (!name) throw new EnkiError(`The ${role} isn't started. Use: enki team start`)
 
-  const agent = await herdr.getAgent(name)
+  let agent = await agents.getAgent(name)
+  // enkid was lost (its workers stop with it): the worker comes back in its old conversation, then gets this prompt.
+  if (!agent && !useHerdr()) {
+    await startRole(task.taskDir, role)
+    agent = await agents.getAgent(name)
+  }
   if (!agent) throw new EnkiError(`${name} is no longer running. Tell the user: its pane may have been closed.`)
   if (agent.agent_status === 'blocked') return blockedResult(task, role, name)
   if (agent.agent_status === 'working') {
@@ -1114,13 +1130,13 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
 
   let seen
   try {
-    seen = await herdr.submitPrompt(name, prompt)
+    seen = await agents.submitPrompt(name, prompt)
   } catch (error) {
     if (error.code !== 'agent_prompt_stalled' && error.code !== 'timeout') throw error
-    const screen = await herdr.readAgent(name, 12).catch(() => '')
+    const screen = await agents.readAgent(name, 12).catch(() => '')
     if (/\[Pasted text/.test(screen)) {
-      await herdr.sendKeys(name, ['enter'])
-      seen = await herdr.waitForAgent(name, ['working', 'blocked'], 10000).catch(() => null)
+      await agents.sendKeys(name, ['enter'])
+      seen = await agents.waitForAgent(name, ['working', 'blocked'], 10000).catch(() => null)
     }
     if (!seen) {
       recordEvent(task.taskDir, 'agent.stalled', { role, name })
@@ -1154,10 +1170,11 @@ export async function wait({ root, slug, role, timeout }) {
   const name = task.agents[role]?.name
   if (!name) throw new EnkiError(`The ${role} isn't started.`)
   const limit = timeout ?? timeoutFor(config, task, role)
+  if (!useHerdr() && !(await agents.getAgent(name))) throw new EnkiError(`${name} is no longer running (enkid was stopped). Start it again with: enki start ${role}. It carries on in its old conversation.`)
   // A prompt may have been answered a moment ago, so wait through it, not on it.
-  if ((await herdr.getAgent(name))?.agent_status === 'blocked') {
+  if ((await agents.getAgent(name))?.agent_status === 'blocked') {
     try {
-      await herdr.waitForAgent(name, ['working', 'idle', 'done'], limit)
+      await agents.waitForAgent(name, ['working', 'idle', 'done'], limit)
     } catch (error) {
       if (error.code !== 'timeout') throw error
       return { exitCode: EXIT.blocked, status: 'blocked', output: `${name} is still waiting on a prompt after ${limit} ms. Read it with enki read ${role}, then run: enki answer ${role} <option>` }
@@ -1190,9 +1207,9 @@ export async function answer({ root, slug, role, choice, by = 'orchestrator' }) 
   requireHerdr()
   const task = requireTask(root, slug)
   const name = agentName(role, task.slug)
-  const agent = await herdr.getAgent(name)
+  const agent = await agents.getAgent(name)
   if (agent?.agent_status !== 'blocked') throw new EnkiError(`${name} isn't waiting for an answer.`)
-  const screen = await herdr.readScreen(name)
+  const screen = await agents.readScreen(name)
 
   let keys
   let label
@@ -1212,7 +1229,7 @@ export async function answer({ root, slug, role, choice, by = 'orchestrator' }) 
     keys = [...Array(number - 1).fill('down'), 'enter']
     label = option.label
   }
-  await herdr.sendKeys(name, keys)
+  await agents.sendKeys(name, keys)
   recordEvent(task.taskDir, 'agent.answered', { role, name, choice, label, by })
   return `Answered ${name}: ${label}. Now run: enki wait ${role}`
 }
@@ -1221,7 +1238,7 @@ export async function read({ root, slug, role, lines = 40 }) {
   const task = requireTask(root, slug)
   const name = task.agents[role]?.name
   if (!name) throw new EnkiError(`The ${role} isn't started.`)
-  return (await herdr.readAgent(name, Math.min(lines, 200))).trimEnd()
+  return (await agents.readAgent(name, Math.min(lines, 200))).trimEnd()
 }
 
 /** Runs the tests without an agent: no tokens, and a result nobody can misreport. */
@@ -1486,6 +1503,22 @@ async function poll(check, timeout) {
 const serverRepos = task => task.repos.filter(repo => repo.url)
 const sourceRepo = (config, repo) => config.repos.find(item => item.name === repo.name)
 
+/** Ends a server enki started: its herdr tab, or its process group. */
+async function closeServer({ tab, pid }) {
+  if (tab) {
+    await herdr.closeTab(tab).catch(error => {
+      if (error.code !== 'tab_not_found') throw error
+    })
+  }
+  if (pid) {
+    try {
+      process.kill(-pid)
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
 async function startServer(task, config, repo) {
   const { devServer } = sourceRepo(config, repo)
   const owned = task.servers?.[repo.name]
@@ -1494,33 +1527,39 @@ async function startServer(task, config, repo) {
   }
   if (devServer.managedBy === 'user') throw new EnkiError(`${repo.name} is managed by the user and isn't responding at ${repo.url}. Ask them to start it.`)
   if (!devServer.start) throw new EnkiError(`No start command for ${repo.name}. Add devServer.start to .enki/config.json.`)
-  if (owned) await herdr.closeTab(owned.tab).catch(() => {}) // Its server died: replace the leftover tab.
+  if (owned) await closeServer(owned) // Its server died: replace what is left of it.
 
-  const { tabId, rootPane } = await herdr.createTab({
-    workspace: process.env.HERDR_WORKSPACE_ID,
-    cwd: repo.workdir,
-    label: `${task.slug}-${repo.name}`.replaceAll('/', '-'),
-    env: {},
-  })
+  const label = `${task.slug}-${repo.name}`.replaceAll('/', '-')
+  const home = useHerdr() ? await herdr.createTab({ workspace: process.env.HERDR_WORKSPACE_ID, cwd: repo.workdir, label, env: {} }) : null
   // Panes run the user's login shell, which may be fish. A script keeps the command in plain sh.
   const script = join(task.taskDir, `server-${repo.name.replaceAll('/', '-')}.sh`)
   const env = { ...(repo.port ? { PORT: String(repo.port) } : {}), ...task.env?.[repo.name] }
   const exports = Object.entries(env).map(([key, value]) => `export ${key}='${String(value).replaceAll("'", "'\\''")}'`)
   const command = repo.port ? fill(devServer.start, { ...portValues(task, config), port: repo.port }) : devServer.start
   writeFileSync(script, `${[...exports, command].join('\n')}\n`)
-  await herdr.runInPane(rootPane, `sh '${script}'`)
+  const log = join(task.taskDir, `server-${repo.name.replaceAll('/', '-')}.log`)
+  let pid = null
+  if (home) await herdr.runInPane(home.rootPane, `sh '${script}'`)
+  else {
+    // Its own process group, so stopping it takes down what the command started too.
+    const out = openSync(log, 'w')
+    const child = spawn('sh', [script], { cwd: repo.workdir, detached: true, stdio: ['ignore', out, out] })
+    child.unref()
+    closeSync(out)
+    pid = child.pid
+  }
   if (!(await poll(() => responds(repo.url), config.timeouts.server))) {
-    const log = await herdr.readPane(rootPane).catch(() => '')
-    await herdr.closeTab(tabId).catch(() => {})
+    const output = home ? await herdr.readPane(home.rootPane).catch(() => '') : readFileSync(log, 'utf8').slice(-4000)
+    await closeServer({ tab: home?.tabId, pid })
     await runStopCommand(devServer, repo) // Clears anything a partial start left behind.
     recordEvent(task.taskDir, 'server.failed', { repo: repo.name, command: devServer.start })
     const hint = repo.port && !devServer.start.includes('{port}') ? `\n\n${portHint(repo.name, repo.port)}` : ''
-    throw new EnkiError(`"${devServer.start}" didn't bring ${repo.name} up at ${repo.url} within ${config.timeouts.server} ms. If the command or URL is wrong, correct .enki/config.json and the repo notes.${hint}\n\n--- server output ---\n${log.trimEnd()}`)
+    throw new EnkiError(`"${devServer.start}" didn't bring ${repo.name} up at ${repo.url} within ${config.timeouts.server} ms. If the command or URL is wrong, correct .enki/config.json and the repo notes.${hint}\n\n--- server output ---\n${output.trimEnd()}`)
   }
   updateState(task.taskDir, current => {
-    current.servers = { ...current.servers, [repo.name]: { tab: tabId, pane: rootPane, startedAt: new Date().toISOString() } }
+    current.servers = { ...current.servers, [repo.name]: { tab: home?.tabId ?? null, pane: home?.rootPane ?? null, pid, startedAt: new Date().toISOString() } }
   })
-  recordEvent(task.taskDir, 'server.started', { repo: repo.name, command: devServer.start, tab: tabId })
+  recordEvent(task.taskDir, 'server.started', { repo: repo.name, command: devServer.start, tab: home?.tabId ?? null, pid })
   return `${repo.name}: started at ${repo.url}`
 }
 
@@ -1529,9 +1568,7 @@ async function stopServer(task, config, repo) {
   if (!owned) throw new EnkiError(`${repo.name} wasn't started by enki, so enki won't stop it. Ask the user.`)
   const { devServer } = sourceRepo(config, repo)
   const stopFailure = await runStopCommand(devServer, repo)
-  await herdr.closeTab(owned.tab).catch(error => {
-    if (error.code !== 'tab_not_found') throw error
-  })
+  await closeServer(owned)
   const down = await poll(async () => !(await responds(repo.url)), Math.min(STOP_WAIT_MS, config.timeouts.server))
   updateState(task.taskDir, current => {
     delete current.servers[repo.name]
@@ -1589,7 +1626,7 @@ async function agentSummary(task) {
   for (const role of agentSteps(teamOf(task))) {
     const known = task.agents[role]
     if (!known) continue
-    const live = await herdr.getAgent(known.name).catch(() => null)
+    const live = await agents.getAgent(known.name).catch(() => null)
     lines.push(`  ${role}: ${known.name} (${live?.agent_status ?? 'not running'})`)
   }
   return lines
@@ -1616,7 +1653,7 @@ export async function status({ root, slug }) {
 export async function resume({ root, slug }) {
   const task = resolveTask(root, { slug })
   if (!task) throw new EnkiError(`No task "${slug}".`)
-  const pane = process.env.HERDR_PANE_ID ?? null
+  const pane = orchestratorKey()
   if (pane && task.orchestratorPane !== pane) {
     const previous = task.orchestratorPane
     updateState(task.taskDir, current => {

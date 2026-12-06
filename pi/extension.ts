@@ -28,6 +28,9 @@ export default function (pi: ExtensionAPI) {
   }
 
   pi.on('session_start', (event, ctx) => {
+    // The orchestrator's tools and the enki commands it starts belong to this session: that is how a task finds its orchestrator.
+    const session = ctx.sessionManager?.getSessionId?.()
+    if (session) process.env.PI_SESSION_ID = session
     startWorkerSession({ source: event.reason ?? null })
     // shortcut: a failure here only skips the dashboard link and session record; the policy gate never depends on it.
     try {

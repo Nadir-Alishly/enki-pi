@@ -62,6 +62,7 @@ export function makeProject(rawConfig = {}) {
     ENKI_HOME: join(base, 'enki-home'),
     ENKI_HERDR_BIN: fakeHerdr,
     FAKE_HERDR_STATE: herdrState,
+    ENKI_BACKEND: 'herdr',
     HERDR_ENV: '1',
     HERDR_WORKSPACE_ID: 'w1',
     HERDR_PANE_ID: 'w1:orch',
