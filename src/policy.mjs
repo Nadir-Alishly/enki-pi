@@ -89,7 +89,7 @@ function isSecret(path, ctx) {
 
 /** A session's scratch space. Never an exception for the project itself, wherever that lives. */
 function isScratch(ctx, path) {
-  const dir = join(tmpdir(), `claude-${process.getuid?.() ?? 0}`)
+  const dir = join(tmpdir(), `enki-${process.getuid?.() ?? 0}`)
   return isInside(path, dir) && !isInside(path, ctx.root)
 }
 
@@ -123,8 +123,6 @@ function orchestratorWrite(ctx, path) {
     }
     return null
   }
-  if (isInside(path, join(home, '.claude', 'plans'))) return null
-  if (/\/\.claude\/projects\/[^/]+\/memory\//.test(`${path}`)) return null
   if (isScratch(ctx, path)) return null
   return 'The orchestrator never edits project files. Delegate this to the coder.'
 }

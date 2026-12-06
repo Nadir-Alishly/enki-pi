@@ -45,7 +45,6 @@ Agents    enki agent list | show <id> | copy <id> <new-id> | export <id> [--out 
           enki agent validate <file> | import <file> --by user
 Dashboard enki dashboard [--open] | enki dashboard status|stop|link
 Browser   enki playwright status | enki playwright install [--browser]
-          enki browser acquire | enki browser release (chrome driver only)
 
 Add --task <slug> to act on a task other than the one bound to this pane.
 Exit codes: 0 ok, 1 failed, 2 usage, 3 blocked, 4 timeout, 5 busy, 6 stalled.`
@@ -442,12 +441,6 @@ const commands = {
       const problem = playwright.playwrightProblem(config)
       console.log(problem ? `Still needed: ${problem}` : 'Ready.')
     } else throw new EnkiError('Usage: enki playwright status | enki playwright install [--browser]', EXIT.usage)
-  },
-  browser(args, flags) {
-    const root = requireRoot()
-    if (args[0] === 'acquire') console.log(task.browserAcquire({ root, slug: flags.task }))
-    else if (args[0] === 'release') console.log(task.browserRelease({ root, slug: flags.task }))
-    else throw new EnkiError('Usage: enki browser acquire|release', EXIT.usage)
   },
 }
 

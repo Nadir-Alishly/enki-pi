@@ -251,7 +251,6 @@ function workerArgs(state, config, role) {
   ]
   // Only a step whose role has the browser capability gets one.
   const browser = Boolean(stepCapabilities(state, role)?.browser)
-  if (browser && config.browser.driver === 'chrome') args.push('--chrome')
   if (browser && usesPlaywright(state, config)) {
     const path = join(state.taskDir, `mcp-${role}.json`)
     const origins = state.repos.filter(repo => repo.url).map(repo => new URL(repo.url).origin)
@@ -1909,36 +1908,6 @@ function approveLegacyPlan(task, planText) {
   recordEvent(task.taskDir, 'plan.approved', { scope, tests, qa, database: next.database, steps: steps.length, workflow: null })
   if (existsSync(join(task.taskDir, 'scout.md'))) for (const step of steps.filter(item => item.owner === 'scout')) setStep(task.taskDir, step.n, 'done', 'scout')
   return readState(task.taskDir)
-}
-
-const browserLock = () => join(enkiHome(), 'browser.lock')
-
-export function browserAcquire({ root, slug }) {
-  const task = requireTask(root, slug)
-  if (loadTaskConfig(task).browser.driver !== 'chrome') return 'This browser driver needs no lock.'
-  mkdirSync(enkiHome(), { recursive: true })
-  try {
-    const fd = openSync(browserLock(), 'wx')
-    writeSync(fd, JSON.stringify({ task: task.id, project: task.projectId, at: new Date().toISOString() }))
-    closeSync(fd)
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error
-    const holder = JSON.parse(readFileSync(browserLock(), 'utf8'))
-    if (holder.task === task.id) return 'This task already holds the browser.'
-    throw new EnkiError(`The browser is in use by task ${holder.task} since ${holder.at}. Finish code tests and try again.`, EXIT.busy)
-  }
-  recordEvent(task.taskDir, 'browser.acquired')
-  return 'Browser acquired.'
-}
-
-export function browserRelease({ root, slug }) {
-  const task = requireTask(root, slug)
-  if (!existsSync(browserLock())) return 'The browser was not held.'
-  const holder = JSON.parse(readFileSync(browserLock(), 'utf8'))
-  if (holder.task !== task.id) throw new EnkiError(`The browser is held by task ${holder.task}, not this one.`)
-  rmSync(browserLock())
-  recordEvent(task.taskDir, 'browser.released')
-  return 'Browser released.'
 }
 
 /** What each role loads, or everything that could be listed. */

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 
 export const ROLES = ['scout', 'spec-writer', 'planner', 'coder', 'tester', 'qa', 'reviewer']
 export const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk']
-export const BROWSER_DRIVERS = ['playwright', 'chrome', 'none']
+export const BROWSER_DRIVERS = ['playwright', 'none']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 export const DATABASE_MODES = ['copy', 'shared', 'none']
 /**

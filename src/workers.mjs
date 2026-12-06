@@ -84,14 +84,22 @@ export async function startWorker({ taskDir, projectRoot, role, cwd = projectRoo
   return {
     child,
     on: listener => (listeners.add(listener), () => listeners.delete(listener)),
-    /** Sends a prompt and resolves when pi will do no more on its own. */
+    /** Sends a prompt and resolves when pi will do no more on its own. A provider error ends the run normally, so it is thrown here. */
     async prompt(message) {
+      let failure = null
+      const offError = this.on(record => {
+        if (record.type === 'message_end' && record.message?.role === 'assistant' && record.message.stopReason === 'error') failure = record.message.errorMessage ?? 'the model request failed'
+      })
       let off
       const settled = new Promise(done => { off = this.on(record => record.type === 'agent_settled' && done(record)) })
-      const { disposition } = (await send({ type: 'prompt', message })) ?? {}
-      if (disposition === 'handled') off()
-      else await settled
-      off()
+      try {
+        const { disposition } = (await send({ type: 'prompt', message })) ?? {}
+        if (disposition !== 'handled') await settled
+      } finally {
+        off()
+        offError()
+      }
+      if (failure) throw new Error(failure)
     },
     send,
     async stop() {

@@ -62,10 +62,6 @@ for (const [role, path, expected] of writeCases) {
   })
 }
 
-test('the orchestrator can write its plan file', () => {
-  assert.equal(denied('orchestrator', 'Write', { file_path: join(homedir(), '.claude/plans/x.md') }), null)
-})
-
 test('a worker with no state is refused, not waved through', () => {
   assert.match(denied('coder', 'Write', { file_path: join(web, 'src/a.js') }, { state: null }), /no task state/)
 })
@@ -84,7 +80,7 @@ test('a symlink cannot route a write out of bounds', () => {
 })
 
 test('a project inside the scratch tree keeps its write rules, and scratch files stay writable', () => {
-  const scratch = join(tmpdir(), `claude-${process.getuid()}`)
+  const scratch = join(tmpdir(), `enki-${process.getuid()}`)
   mkdirSync(scratch, { recursive: true })
   const inner = realpathSync(mkdtempSync(join(scratch, 'enki-policy-')))
   try {
@@ -304,7 +300,7 @@ test('Bash writes follow cd', () => {
 })
 
 test('scratch work through variables is not mistaken for project writes', () => {
-  const scratch = '/tmp/claude-1000/x/scratchpad'
+  const scratch = '/tmp/enki-1000/x/scratchpad'
   const commands = [
     `S=${scratch}; mkdir -p "$S" && cd "$S" && cp -r /some/src copy`,
     `S=${scratch}/mut\nmkdir -p $S\ncd $S\nsed -i -e 's/a/b/' -e "s/c/d/" app.js`,
@@ -316,7 +312,7 @@ test('scratch work through variables is not mistaken for project writes', () => 
 })
 
 test('a literal scratch path is fine, and a literal project path after dynamic work is still checked', () => {
-  assert.equal(denied('tester', 'Bash', { command: `cd ${join(tmpdir(), `claude-${process.getuid()}`, 'x')} && echo x > a.js` }), null)
+  assert.equal(denied('tester', 'Bash', { command: `cd ${join(tmpdir(), `enki-${process.getuid()}`, 'x')} && echo x > a.js` }), null)
   assert.match(denied('scout', 'Bash', { command: `cd "$S"; echo x > ${join(web, 'src/a.js')}` }), /read-only/)
 })
 

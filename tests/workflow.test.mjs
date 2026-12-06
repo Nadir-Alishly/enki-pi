@@ -457,14 +457,6 @@ test('nobody writes the approved spec by hand: enki saves what the user approved
   assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(project.taskDir('demo'), 'spec.md') } })), 'deny')
 })
 
-test('only QA gets the browser lock', () => {
-  const project = ready()
-  assert.match(project.enki(['browser', 'acquire'], project.asWorker('tester')).err, /Workers can't/)
-  assert.equal(project.enki(['browser', 'acquire'], project.asWorker('qa')).code, 0)
-})
-
-// The grid
-
 test('the Full team makes columns of two in the workflow’s order, and its seventh agent a whole column', () => {
   const project = passing()
   project.enki(['task', 'new', 'demo'])

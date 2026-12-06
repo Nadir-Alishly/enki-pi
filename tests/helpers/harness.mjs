@@ -103,7 +103,7 @@ export function makeProject(rawConfig = {}) {
       input = { ...rawInput, tool_response: { ...rawInput.tool_response, plan: fullPlan(plan) } }
     }
     delete input.noAutoSteps
-    const result = spawnSync(process.execPath, [join(repoRoot, 'hooks', `${name}.mjs`)], {
+    const result = spawnSync(process.execPath, [join(repoRoot, 'tests/helpers/hook.mjs'), name], {
       cwd,
       env: { ...env, ...extraEnv },
       encoding: 'utf8',

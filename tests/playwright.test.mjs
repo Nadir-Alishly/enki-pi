@@ -158,18 +158,6 @@ test('a browser enki downloaded is used through Playwright\'s own path', () => {
   assert.equal(server.env.PLAYWRIGHT_BROWSERS_PATH, join(project.env.ENKI_HOME, 'playwright/browsers'))
 })
 
-test('the chrome driver still works, and is the only one with a lock', () => {
-  const { project } = teamUp({ browser: { driver: 'chrome' } })
-  assert.ok(launch(project, 'qa-demo').includes('--chrome'))
-  assert.ok(!launch(project, 'qa-demo').includes('--mcp-config'))
-  assert.match(project.enki(['browser', 'acquire'], project.asWorker('qa')).out, /Browser acquired/)
-})
-
-test('Playwright needs no browser lock, so tasks test in parallel', () => {
-  const { project } = teamUp()
-  assert.match(project.enki(['browser', 'acquire'], project.asWorker('qa')).out, /needs no lock/)
-})
-
 function fakeNpm(project) {
   const path = join(project.base, 'fake-npm.mjs')
   writeFileSync(
@@ -237,7 +225,7 @@ test('workers cannot install or inspect Playwright', () => {
 
 test('browser settings are validated', async () => {
   const { validateConfig, ConfigError } = await import('../src/config.mjs')
-  for (const browser of [{ driver: 'firefox' }, { headless: 'no' }, { executable: 'chrome' }, { colour: 'blue' }]) {
+  for (const browser of [{ driver: 'chrome' }, { headless: 'no' }, { executable: 'chrome' }, { colour: 'blue' }]) {
     assert.throws(() => validateConfig({ browser }), ConfigError, JSON.stringify(browser))
   }
   validateConfig({ browser: { driver: 'playwright', headless: false, executable: '/usr/bin/chromium' } })

@@ -18,3 +18,14 @@ test('a pi worker over RPC loads the extension and records worker.hooks_ready', 
   }
   assert.ok(worker.child.exitCode !== undefined)
 })
+
+test('a provider error ends the run, so prompt() throws it', { timeout: 60000 }, async () => {
+  const project = makeProject()
+  project.enki(['task', 'new', 'demo'])
+  const worker = await startWorker({ taskDir: project.taskDir('demo'), projectRoot: project.root, role: 'scout', model: 'anthropic/no-such-model' })
+  try {
+    await assert.rejects(worker.prompt('hello'))
+  } finally {
+    await worker.stop()
+  }
+})

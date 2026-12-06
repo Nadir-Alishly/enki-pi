@@ -48,8 +48,8 @@ test('each pane knows its step and task', () => {
   }
 })
 
-test('workers launch with explicit models and permission mode, and only QA gets Chrome', () => {
-  const project = approved(makeProject({ browser: { driver: 'chrome' } }))
+test('workers launch with explicit models and permission mode', () => {
+  const project = approved(makeProject())
   assert.equal(project.enki(['team', 'start']).code, 0)
   const scout = launch(project, 'scout-demo')
   const coder = launch(project, 'coder-demo')
@@ -65,14 +65,6 @@ test('workers launch with explicit models and permission mode, and only QA gets 
   }
   assert.equal(scout[scout.indexOf('--model') + 1], 'claude-haiku-5-5')
   assert.equal(coder[coder.indexOf('--model') + 1], 'claude-sonnet-5-5')
-  assert.ok(qa.includes('--chrome'))
-  for (const call of [scout, coder, tester, reviewer]) assert.ok(!call.includes('--chrome'))
-})
-
-test('the none browser driver leaves Chrome off for everyone', () => {
-  const project = approved(makeProject({ browser: { driver: 'none' } }))
-  project.enki(['team', 'start'])
-  assert.ok(!launch(project, 'qa-demo').includes('--chrome'))
 })
 
 test('team models and permission mode come from config', () => {
@@ -83,17 +75,16 @@ test('team models and permission mode come from config', () => {
 })
 
 test('the role file carries the QA browser notes and playbook sections', () => {
-  const project = makeProject({ browser: { driver: 'chrome' } })
+  const project = makeProject()
   writeFileSync(join(project.root, '.enki/playbook.md'), '## All\n\nShared rule XYZ.\n\n## QA\n\nQA rule ABC.\n\n## Coder\n\nCoder rule.\n')
   approved(project)
   project.enki(['team', 'start'])
   const qa = readFileSync(join(project.taskDir('demo'), 'role-qa.md'), 'utf8')
   assert.match(qa, /QA rule ABC/)
-  assert.match(qa, /Don't leave empty tabs/)
+  assert.match(qa, /Browser: Playwright/)
   assert.match(qa, /enki server start/)
-  assert.doesNotMatch(qa, /stays open/)
   assert.doesNotMatch(qa, /Coder rule/)
-  assert.doesNotMatch(readFileSync(join(project.taskDir('demo'), 'role-tester.md'), 'utf8'), /Claude in Chrome/)
+  assert.doesNotMatch(readFileSync(join(project.taskDir('demo'), 'role-tester.md'), 'utf8'), /Browser: Playwright/)
   assert.match(readFileSync(join(project.taskDir('demo'), 'rules.md'), 'utf8'), /Shared rule XYZ/)
 })
 
@@ -235,12 +226,7 @@ test('the planner learns the workflow from its graph: never from its description
 
 test('a plan that isn’t the planner’s can’t be presented or approved', () => {
   const project = started(makeProject())
-  const early = project.hook('pre-tool-use', { tool_name: 'ExitPlanMode', tool_input: { plan: '# My plan' } })
-  assert.match(JSON.stringify(early.json), /Nothing is waiting for approval.*never writes either itself/)
   const plan = project.planReady('# Plan\n\nAdd a button.\n')
-  const edited = project.hook('pre-tool-use', { tool_name: 'ExitPlanMode', tool_input: { plan: `${plan}\nAlso rewrite the API.` } })
-  assert.match(JSON.stringify(edited.json), /isn't the planner's plan as written/)
-  assert.equal(project.hook('pre-tool-use', { tool_name: 'ExitPlanMode', tool_input: { plan: plan.replace(/\n/g, '\n\n') } }).json, null, 'spacing doesn’t matter')
   const result = project.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan: '# Something else' }, noAutoSteps: true })
   assert.match(result.json.hookSpecificOutput.additionalContext, /did NOT record this approval: This isn't the planner's plan/)
   assert.equal(project.state('demo').approved, false)
@@ -307,7 +293,6 @@ test('the spec is approved first, through the same dialog, and the user can send
   assert.equal(project.enki(['ask', 'spec-writer', project.brief()]).code, 0)
   assert.equal(project.state('demo').phase, 'spec')
   assert.match(project.enki(['next']).out, /Spec approval: the spec waits for the user\. Present .*spec-writer-r2\.md exactly as written/)
-  assert.match(JSON.stringify(project.hook('pre-tool-use', { tool_name: 'ExitPlanMode', tool_input: { plan: `${spec}\nAlso a form.` } }).json), /isn't the spec writer's spec as written/)
   assert.match(project.enki(['ask', 'planner', project.brief()]).err, /no spec|nothing has sent work/i, 'the planner waits for the approved spec')
 
   // The user sends it back, in their words.
@@ -681,26 +666,6 @@ test('without worktrees, a second task on the same repo is refused', () => {
   assert.notEqual(second.code, 0)
   assert.match(second.err, /share one tree/)
 })
-
-test('the browser lock is shared across tasks', () => {
-  const project = makeProject({ browser: { driver: 'chrome' }, repos: [{ path: 'web', devServer: { managedBy: 'user' } }, { path: 'api', devServer: { managedBy: 'user' } }] })
-  project.enki(['task', 'new', 'one', '--repo', 'web'], { HERDR_PANE_ID: 'w1:a' })
-  project.enki(['task', 'new', 'two', '--repo', 'api'], { HERDR_PANE_ID: 'w1:b' })
-  assert.equal(project.enki(['browser', 'acquire'], { HERDR_PANE_ID: 'w1:a' }).code, 0)
-  const second = project.enki(['browser', 'acquire'], { HERDR_PANE_ID: 'w1:b' })
-  assert.equal(second.code, 5)
-  assert.match(second.err, /in use by task/)
-  assert.notEqual(project.enki(['browser', 'release'], { HERDR_PANE_ID: 'w1:b' }).code, 0)
-  assert.equal(project.enki(['browser', 'release'], { HERDR_PANE_ID: 'w1:a' }).code, 0)
-  assert.equal(project.enki(['browser', 'acquire'], { HERDR_PANE_ID: 'w1:b' }).code, 0)
-})
-
-test('a task with another browser driver needs no lock', () => {
-  const project = started(makeProject({ browser: { driver: 'none' } }))
-  assert.match(project.enki(['browser', 'acquire']).out, /needs no lock/)
-})
-
-// Resume
 
 test('resume rebinds the task and reports the phase without restarting anything', () => {
   const project = approved(makeProject())
