@@ -10,6 +10,7 @@ import { pluginRoot } from '../src/paths.mjs'
 import { savePendingRequest } from '../src/request.mjs'
 import { orchestratorPrompt, startOrchestratorSession, startWorkerSession } from '../src/session.mjs'
 import { initProject, status } from '../src/task.mjs'
+import { startJob } from '../src/jobs.mjs'
 import { TOOLS } from '../src/tools.mjs'
 
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }], details: {} })
@@ -58,6 +59,21 @@ export default function (pi: ExtensionAPI) {
   for (const { run, ...tool } of TOOLS) {
     pi.registerTool({ ...tool, execute: async (_id, params, _signal, _update, ctx) => text(await run({ cwd: ctx.cwd, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, ...(params as object) })) } as never)
   }
+
+  // enki ask, wait and verify run for minutes or hours: they run on the side, and the orchestrator is woken when they exit.
+  pi.registerTool({
+    name: 'enki_background',
+    label: 'Enki background',
+    description: 'Run `enki ask`, `enki wait` or `enki verify` without waiting. args is the command after `enki`, e.g. ["ask","coder","briefs/b1.md","--step","1"]. It returns at once; when the command exits you get its output as a new message. Start every ready step in one message to run them in parallel.',
+    parameters: { type: 'object', properties: { args: { type: 'array', items: { type: 'string' } } }, required: ['args'] },
+    execute: async (_id: string, params: { args: string[] }, _s: unknown, _u: unknown, ctx: { cwd: string }) =>
+      text(startJob({
+        args: params.args,
+        cwd: ctx.cwd,
+        onExit: ({ id, args, code, output }: { id: number; args: string[]; code: number; output: string }) =>
+          pi.sendMessage({ customType: 'enki-job', content: `Job ${id} (enki ${args.join(' ')}) exited with code ${code}.\n\n${output}`, display: true }, { triggerTurn: true, deliverAs: 'followUp' }),
+      })),
+  } as never)
 
   // Setup is code: the command creates .enki/, then the model looks at the project and asks what it can't tell.
   pi.registerCommand('enki-init', {

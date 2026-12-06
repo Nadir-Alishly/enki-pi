@@ -34,7 +34,7 @@ test('the extension puts enki on PATH and registers the commands and tools', () 
     assert.ok(process.env.PATH.split(':')[0].endsWith('/bin'))
     assert.ok(existsSync(join(process.env.ENKI_ROOT, 'bin/enki')))
     assert.deepEqual(Object.keys(commands).sort(), ['enki-init', 'enki-resume', 'enki-status', 'enki-task'])
-    assert.deepEqual(Object.keys(tools).sort(), ['enki_handoff', 'enki_next', 'enki_phase', 'enki_present'])
+    assert.deepEqual(Object.keys(tools).sort(), ['enki_background', 'enki_handoff', 'enki_next', 'enki_phase', 'enki_present'])
   } finally {
     restore()
   }

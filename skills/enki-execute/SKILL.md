@@ -7,7 +7,7 @@ description: Runs an approved enki task through its workflow, from the baseline 
 
 The approved plan is in `<task folder>/approved-plan.md`, and the workflow it runs in `<task folder>/workflow.json`. Enki runs the workflow: it decides which steps are ready, routes each step's outcome to the next, and refuses to start a step out of turn. Your job is to brief the ready steps, run the built-in ones, and deal with what's handed to you.
 
-Write each brief to `<task folder>/briefs/`, and run every `enki ask` with `run_in_background: true`. A brief names its plan steps: `enki ask <step> <brief> --step N`, or `--step 2,3,4` for several. **One visit does all of a step's open plan steps:** when the plan gives the coder steps 2–4, brief them together in one ask. The workflow moves on (tests, QA) after each visit, so a visit that does part of the work gets checked as if it were all of it. Enki adds the rules, the report path, what led the step here, and the outcomes it can report.
+Write each brief to `<task folder>/briefs/`, and run every `enki ask`. A brief names its plan steps: `enki ask <step> <brief> --step N`, or `--step 2,3,4` for several. **One visit does all of a step's open plan steps:** when the plan gives the coder steps 2–4, brief them together in one ask. The workflow moves on (tests, QA) after each visit, so a visit that does part of the work gets checked as if it were all of it. Enki adds the rules, the report path, what led the step here, and the outcomes it can report.
 
 What goes in a brief:
 
@@ -28,7 +28,7 @@ What goes in a brief:
 
 Run `enki phase coding`, then `enki next` once. It lists the ready steps, each with what sent it work, plus what's running, what's waiting and what's with you. Then repeat until the workflow ends:
 
-1. In one message, start everything ready: write a brief and `enki ask` each agent step in the background, and run `enki verify` for a ready verify step.
+1. In one message, start everything ready: write a brief and `enki ask` each agent step with `enki_background`, and run `enki verify` the same way for a ready verify step.
 2. When a step finishes, its result gives its report's path, its reply, its outcome, and what's ready, running and with you now. Start what's ready from that: don't run `enki next` after every step. Run it only after you've dealt with a hand-off, or when you've lost track.
 3. The reply is usually enough to go on. Read the report when you brief a fix from it or deal with a hand-off.
 

@@ -23,7 +23,7 @@ Every task starts here. You carry messages: the user's words to the team, the sp
 Repeat until the plan waits for approval. On the way, the spec waits for approval (section 4) before the planner can start:
 
 1. Run `enki next`. It lists the ready steps and what sent them work.
-2. Write each ready step's brief to `<task folder>/briefs/`, and `enki ask <step> <brief>` it with `run_in_background: true`.
+2. Write each ready step's brief to `<task folder>/briefs/`, and `enki ask <step> <brief>` it with `enki_background`.
    - **Scout:** point to `request.md` and the map areas that matter (or the notes), and ask what the plan will need to know. Follow-up questions go to the scout the same way. Don't explore yourself beyond small, targeted reads.
    - **Spec writer:** point to `request.md`, the scout's report and the map areas that matter (or the notes). Its instructions say what a spec holds: don't add your own, and don't suggest an approach.
    - **Planner:** point to the scout's report and the map areas that matter (or the notes). Enki adds `request.md` and the approved `spec.md`, the task's workflow and the others it could switch to, read from their graphs. Its instructions say what a plan holds: don't add your own.
