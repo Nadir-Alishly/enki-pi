@@ -8,17 +8,6 @@ export const BROWSER_DRIVERS = ['playwright', 'none']
 // pi's thinking levels. Agent and workflow files may still call the field `effort`; `thinking` is the same field under pi's name.
 export const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 export const DATABASE_MODES = ['copy', 'shared', 'none']
-/**
- * The dashboard's fallback list, for when Claude Code's own model catalog can't be read.
- * Any other model name still works in config.json.
- */
-export const MODELS = [
-  { id: 'claude-fable-5-2', label: 'Fable 5.2' },
-  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
-]
-
 export const DEFAULTS = {
   version: 1,
   mode: 'auto',

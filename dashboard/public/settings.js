@@ -325,7 +325,7 @@ export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = ()
             }),
           }),
           h('a', { class: 'field__link', href: libraryHref(s.id) }, 'Workflows in the library'),
-          h('p', { class: 'field__help' }, 'Agents are set up once, on the Agents page, for every project. To give this project’s steps another model, effort or skills, set them on the workflow’s steps in the studio.'),
+          h('p', { class: 'field__help' }, 'Agents are set up once, on the Agents page, for every project. To give this project’s steps another model, thinking level or skills, set them on the workflow’s steps in the studio.'),
         ),
         field(s, {
           id: 'set-act',

@@ -101,33 +101,17 @@ test('saving refuses a file that changed since it was read, and writes otherwise
   assert.ok(readSettings(target).invalid.some(problem => problem.startsWith('maxFixRounds')), 'an invalid file is reported, not thrown')
 })
 
-test('models come from Claude Code’s newest catalog for the CLI, else enki’s own list', t => {
-  const { base } = makeProject()
-  const before = process.env.CLAUDE_CONFIG_DIR
-  process.env.CLAUDE_CONFIG_DIR = join(base, 'claude')
-  t.after(() => (before === undefined ? delete process.env.CLAUDE_CONFIG_DIR : (process.env.CLAUDE_CONFIG_DIR = before)))
-  assert.equal(modelCatalog().source, 'enki')
-  const dir = join(base, 'claude', 'cache', 'model-catalog')
-  mkdirSync(dir, { recursive: true })
-  const catalog = (surface, fetchedAt, models) => JSON.stringify({ version: 2, fetchedAt, catalog: { surface, config: { models } } })
-  writeFileSync(join(dir, 'desktop.json'), catalog('ccd', 300, [{ id: 'claude-desktop-only', name: 'Desktop' }]))
-  writeFileSync(join(dir, 'old.json'), catalog('cc', 100, [{ id: 'claude-old', name: 'Old' }]))
-  writeFileSync(join(dir, 'broken.json'), '{')
-  writeFileSync(
-    join(dir, 'new.json'),
-    catalog('cc', 200, [
-      { id: 'claude-opus-5-5', name: 'Opus 5.5', description: 'For complex work', section: 'main', runtime: { effort_levels: ['low', 'high', 'turbo'], default_effort: 'high' } },
-      { id: 'claude-haiku-4-5-20251001', name: 'Haiku 4.5', section: 'overflow', runtime: { max_input_tokens: 200000 }, auto_permission_mode: 'unavailable', auto_permission_mode_note: 'Requires Claude 4.6 or newer' },
-      { id: 'claude-mystery', name: 'Mystery' },
-      { name: 'no id' },
-    ]),
-  )
+test('models are the ones pi lists, with what each can do', t => {
+  const before = process.env.ENKI_PI_BIN
+  const fake = join(import.meta.dirname, 'helpers/fake-pi.mjs')
+  process.env.ENKI_PI_BIN = '/no/such/pi'
+  t.after(() => (before === undefined ? delete process.env.ENKI_PI_BIN : (process.env.ENKI_PI_BIN = before)))
+  assert.deepEqual([modelCatalog().source, modelCatalog().models], ['none', []], 'with no pi, nothing is offered and nothing is made up')
+  process.env.ENKI_PI_BIN = fake
   const result = modelCatalog()
-  assert.equal(result.source, 'claude-code')
-  assert.equal(result.fetchedAt, new Date(200).toISOString())
-  assert.deepEqual(result.models.map(model => model.id), ['claude-opus-5-5', 'claude-haiku-4-5-20251001', 'claude-mystery'], 'the newest CLI catalog wins, and entries without an id are dropped')
-  const [opus, haiku, mystery] = result.models
-  assert.deepEqual([opus.label, opus.latest, opus.efforts, opus.defaultEffort], ['Opus 5.5', true, ['low', 'high'], 'high'], 'unknown effort levels are left out')
-  assert.deepEqual([haiku.latest, haiku.efforts, haiku.autoMode, haiku.autoModeNote], [false, [], false, 'Requires Claude 4.6 or newer'])
-  assert.equal(mystery.efforts, null, 'a model the catalog doesn’t describe keeps every level')
+  assert.equal(result.source, 'pi')
+  assert.deepEqual(result.models.map(model => model.id), ['anthropic/claude-opus-5-5', 'anthropic/claude-haiku-4-5', 'local/tiny'])
+  const [opus, , tiny] = result.models
+  assert.deepEqual([opus.label, opus.window, opus.efforts.includes('high')], ['claude-opus-5-5', 1000000, true])
+  assert.deepEqual([tiny.window, tiny.efforts], [32000, ['off']], 'a model without thinking has only off')
 })

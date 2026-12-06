@@ -915,7 +915,7 @@ export function createStudio({ h, getJson, postJson, learnRoles, roleOf, library
         addSkill.addEventListener('change', add)
         addSkill.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); add() } })
         parts.push(
-          h('div', { class: 'studio__pair' }, field('Model', model), field('Effort', effort)),
+          h('div', { class: 'studio__pair' }, field('Model', model), field('Thinking', effort)),
           h(
             'div',
             { class: 'field' },
@@ -930,7 +930,7 @@ export function createStudio({ h, getJson, postJson, learnRoles, roleOf, library
             can && addSkill,
             h('datalist', { id: `step-skills-${node.id}` }, (s.data.skills ?? []).map(skill => h('option', { value: skill.name }))),
           ),
-          h('p', { class: 'field__help' }, 'Chosen here, they’re this step’s in this workflow: the model and effort win over the agent’s own, and skills add to its own.'),
+          h('p', { class: 'field__help' }, 'Chosen here, they’re this step’s in this workflow: the model and thinking level win over the agent’s own, and skills add to its own.'),
         )
       }
     }

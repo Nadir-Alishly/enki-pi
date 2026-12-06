@@ -14,12 +14,12 @@ export function startWorkerSession({ env = process.env, source = null } = {}) {
 }
 
 /** The orchestrator's side of a session start: record the session for the dashboard and make sure the dashboard runs. */
-export function startOrchestratorSession({ cwd, env = process.env, sessionId = null, source = null }) {
+export function startOrchestratorSession({ cwd, env = process.env, sessionId = null, sessionFile = null, source = null }) {
   const where = locate(cwd, env)
   if (!where || where.worker) return
   const task = resolveTask(where.root, { env })
   // Each start, resume or /clear is a new session; the dashboard adds up their tokens.
-  if (task && sessionId) recordEvent(task.taskDir, 'orchestrator.session', { session: sessionId, source })
+  if (task && sessionId) recordEvent(task.taskDir, 'orchestrator.session', { session: sessionId, file: sessionFile, source })
   try {
     ensureDashboardInBackground(join(pluginRoot, 'bin', 'enki'))
   } catch {

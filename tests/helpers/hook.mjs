@@ -17,7 +17,7 @@ if (name === 'pre-tool-use') {
   const where = locate(cwd)
   if (where?.worker) startWorkerSession({ source: input.source })
   else if (where) {
-    startOrchestratorSession({ cwd, sessionId: input.session_id, source: input.source })
+    startOrchestratorSession({ cwd, sessionId: input.session_id, sessionFile: input.session_file, source: input.source })
     const text = orchestratorPrompt({ cwd })
     if (text) context('SessionStart', text)
   }

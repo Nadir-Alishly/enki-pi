@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { TokenCache } from '../dashboard/tokens.mjs'
 import { titleOf, windowFor } from '../dashboard/model.mjs'
-import { addUsage, emptyUsage, isLong, usageOf } from '../dashboard/pricing.mjs'
+import { addUsage, emptyUsage } from '../dashboard/pricing.mjs'
 import { makeProject } from './helpers/harness.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -41,7 +41,7 @@ async function waitFor(check, ms = 8000) {
 
 function dashboardFor(t, project, extra = {}) {
   const port = nextPort++
-  const env = { ENKI_DASHBOARD: 'on', ENKI_DASHBOARD_PORT: String(port), ENKI_DASHBOARD_POLL_MS: '150', CLAUDE_CONFIG_DIR: join(project.base, 'claude'), ...extra }
+  const env = { ENKI_DASHBOARD: 'on', ENKI_DASHBOARD_PORT: String(port), ENKI_DASHBOARD_POLL_MS: '150', ...extra }
   const fullEnv = { ...project.env, ...env }
   const infoPath = join(project.env.ENKI_HOME, 'dashboard.json')
   const health = () => call(port, '/api/health').then(response => response.json(), () => null)
@@ -71,16 +71,18 @@ function dashboardFor(t, project, extra = {}) {
   return { port, env, fullEnv, run, health, infoPath, remember, pids, get: (path, options) => call(port, path, options) }
 }
 
-function transcript(project, session, lines) {
-  const dir = join(project.base, 'claude', 'projects', '-some-folder')
-  mkdirSync(dir, { recursive: true })
-  appendFileSync(join(dir, `${session}.jsonl`), lines.map(line => `${JSON.stringify(line)}\n`).join(''))
+/** Writes pi session entries into a session folder (a worker's) or file (the orchestrator's). */
+function transcript(path, lines) {
+  const file = path.endsWith('.jsonl') ? path : join(path, 'pi.jsonl')
+  mkdirSync(dirname(file), { recursive: true })
+  appendFileSync(file, lines.map(line => `${JSON.stringify(line)}\n`).join(''))
 }
 
 /** A copy with its cost rounded past float noise, for comparing. */
 const rounded = item => ({ ...item, usage: { ...item.usage, cost: Math.round(item.usage.cost * 1e9) / 1e9 } })
 
-const usageLine = (id, at, usage, model = 'claude-sonnet-5-5') => ({ type: 'assistant', timestamp: at, message: { id, model, usage } })
+/** A pi response: its tokens, and the cost pi charged for them. */
+const usageLine = (id, at, { input = 0, cacheWrite = 0, cacheRead = 0, output = 0, cost = 0 }, model = 'claude-sonnet-5-5') => ({ type: 'message', id, timestamp: at, message: { role: 'assistant', provider: 'anthropic', model, usage: { input, output, cacheRead, cacheWrite, cost: { total: cost } } } })
 
 // The token reader
 
@@ -88,39 +90,25 @@ test('tokens count each message once, and only complete lines', t => {
   const project = makeProject()
   const db = new TokenCache(join(project.base, 'tokens.db'))
   t.after(() => db.close())
-  process.env.CLAUDE_CONFIG_DIR = join(project.base, 'claude')
-  t.after(() => delete process.env.CLAUDE_CONFIG_DIR)
-  const usage = { input_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 5000, output_tokens: 90 }
-  const first = usageLine('m1', '2026-11-08T10:00:00.000Z', usage)
-  transcript(project, 's1', [first, first, first, { type: 'user', message: { content: 'hi' } }])
-  // Sonnet 5.5: $2 in, $10 out, five-minute cache writes at 1.25x, cache reads at $0.10, per million.
+  const folder = join(project.base, 'sessions', 's1')
+  const first = usageLine('m1', '2026-11-08T10:00:00.000Z', { input: 10, cacheWrite: 1000, cacheRead: 5000, output: 90, cost: 0.00392 })
+  transcript(folder, [first, first, first, { type: 'message', id: 'u', timestamp: '2026-11-08T10:00:01.000Z', message: { role: 'user', content: 'hi' } }])
   const firstUsage = { input: 10, cacheWrite: 1000, cacheRead: 5000, output: 90, cost: 0.00392, unpriced: 0 }
-  assert.deepEqual(rounded(db.session('s1')), { usage: firstUsage, context: 6010, model: 'claude-sonnet-5-5', at: '2026-11-08T10:00:00.000Z' })
+  assert.deepEqual(rounded(db.session(folder)), { usage: firstUsage, context: 6010, model: 'anthropic/claude-sonnet-5-5', at: '2026-11-08T10:00:00.000Z' })
 
   // A line still being written is left for next time.
-  const dir = join(project.base, 'claude', 'projects', '-some-folder', 's1.jsonl')
-  const second = JSON.stringify(usageLine('m2', '2026-11-08T11:00:00.000Z', { input_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 7000, output_tokens: 20 }, 'claude-haiku-5-5'))
-  appendFileSync(dir, second.slice(0, 40))
-  assert.deepEqual(rounded(db.session('s1')).usage, firstUsage)
-  appendFileSync(dir, `${second.slice(40)}\n`)
-  // Haiku 5.5: $0.10 in, $0.50 out, cache reads at $0.01.
+  const file = join(folder, 'pi.jsonl')
+  const second = JSON.stringify(usageLine('m2', '2026-11-08T11:00:00.000Z', { input: 5, cacheRead: 7000, output: 20, cost: 0.0000805 }, 'claude-haiku-5-5'))
+  appendFileSync(file, second.slice(0, 40))
+  assert.deepEqual(rounded(db.session(folder)).usage, firstUsage)
+  appendFileSync(file, `${second.slice(40)}\n`)
   const both = { input: 15, cacheWrite: 1000, cacheRead: 12000, output: 110, cost: 0.0040005, unpriced: 0 }
-  assert.deepEqual(rounded(db.session('s1')), { usage: both, context: 7005, model: 'claude-haiku-5-5', at: '2026-11-08T11:00:00.000Z' })
-  assert.deepEqual(rounded({ usage: db.daily('s1').reduce((sum, day) => addUsage(sum, day.usage), emptyUsage()) }).usage, both)
-  assert.equal(db.session('missing'), null)
-})
-
-test('prices follow the model, the cache duration, fast mode and long prompts', () => {
-  const row = (model, extra) => ({ model, fresh: 1e6, write5m: 0, write1h: 0, read: 0, output: 0, ...extra })
-  assert.equal(usageOf([row('claude-opus-5-5')]).cost, 4)
-  assert.equal(usageOf([row('claude-opus-5-5[1m]', { fresh: 0, output: 1e6 })]).cost, 20, 'a [1m] name is the same model')
-  assert.equal(usageOf([row('claude-opus-5-5', { fresh: 0, write1h: 1e6 })]).cost, 8, 'an hour-long cache write costs 2x input')
-  assert.equal(usageOf([row('claude-opus-5-5', { speed: 'fast' })]).cost, 8, 'fast mode doubles it')
-  assert.equal(usageOf([row('claude-opus-5', { fresh: 0, read: 1e6 })]).cost, 0.5, 'not Opus 5.5: the longest matching id wins')
-  assert.equal(usageOf([row('claude-haiku-5-5', { long: 1 })]).cost, 0.5, 'Haiku 5.5 past 100K of prompt costs 5x')
-  assert.equal(isLong('claude-haiku-5-5', 100001), true)
-  assert.equal(isLong('claude-opus-5-5', 900000), false)
-  assert.deepEqual(usageOf([row('gpt-9')]), { input: 1e6, cacheWrite: 0, cacheRead: 0, output: 0, cost: 0, unpriced: 1e6 }, 'an unknown model is counted, not priced')
+  assert.deepEqual(rounded(db.session(folder)), { usage: both, context: 7005, model: 'anthropic/claude-haiku-5-5', at: '2026-11-08T11:00:00.000Z' })
+  assert.deepEqual(rounded({ usage: db.daily(folder).reduce((sum, day) => addUsage(sum, day.usage), emptyUsage()) }).usage, both)
+  assert.equal(db.session(join(project.base, 'sessions', 'missing')), null)
+  // A folder holds every file pi wrote there: a resumed worker may have more than one.
+  transcript(join(folder, 'later.jsonl'), [usageLine('m1', '2026-11-09T10:00:00.000Z', { output: 1, cost: 1 })])
+  assert.equal(Math.round(db.session(folder).usage.cost * 1e9) / 1e9, 1.0040005, 'the same entry id in another file counts too')
 })
 
 test('a task title is the first sentence of its goal', () => {
@@ -254,12 +242,15 @@ test('the server answers only its own host name, has no CORS, and writes nothing
 
 // What it shows
 
-test('context windows follow the model', () => {
-  for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1', 'claude-opus-4-6', 'claude-sonnet-4-6', 'claude-sonnet-4-5[1m]']) {
-    assert.equal(windowFor(model), 1000000, model)
-  }
-  for (const model of ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-1', null]) assert.equal(windowFor(model), 200000, String(model))
-  assert.equal(windowFor('claude-haiku-4-5', 250000), 1000000, 'a session past 200k had the larger window')
+test('context windows are the ones pi lists, and a session seen past one had more', t => {
+  const before = process.env.ENKI_PI_BIN
+  process.env.ENKI_PI_BIN = join(repoRoot, 'tests/helpers/fake-pi.mjs')
+  t.after(() => (before === undefined ? delete process.env.ENKI_PI_BIN : (process.env.ENKI_PI_BIN = before)))
+  assert.equal(windowFor('anthropic/claude-opus-5-5'), 1000000)
+  assert.equal(windowFor('local/tiny'), 32000)
+  assert.equal(windowFor('unlisted/model'), 200000, 'a model pi does not list gets the usual size')
+  assert.equal(windowFor(null), 200000)
+  assert.equal(windowFor('anthropic/claude-haiku-4-5', 250000), 1000000, 'a session past its window had a larger one')
 })
 
 test('the scout and orchestrator steps are done without anyone ticking them', () => {
@@ -273,15 +264,16 @@ test('the scout and orchestrator steps are done without anyone ticking them', ()
   assert.equal(steps()[6], 'todo', 'an abandoned task did not do its report')
 })
 
-test('the task view follows agents, steps, tokens and activity', { skip: 'Slice 6: tokens come from pi session files' }, async t => {
+test('the task view follows agents, steps, tokens and activity', async t => {
   const project = makeProject({ repos: [{ path: 'web', test: ['true'], url: 'http://localhost:4321', testGlobs: ['tests/**'], devServer: { managedBy: 'user' } }] })
-  assert.equal(project.enki(['task', 'new', 'demo']).code, 0)
+  const orchestratorFile = join(project.base, 'sessions', 'orchestrator.jsonl')
+  assert.equal(project.enki(['task', 'new', 'demo'], { PI_SESSION_ID: 'orch', PI_SESSION_FILE: orchestratorFile }).code, 0)
   project.approve('# Plan\n', {}, { spec: '# Spec\n\n## Goal\n\nShoppers see a cart page. It lists what they picked.\n\n## Acceptance criteria\n\n1. It lists them.\n\n## Public interface\n\nNone.\n' })
   assert.equal(project.enki(['team', 'start']).code, 0)
   project.report('demo', 'tests.md')
   const at = new Date().toISOString()
-  transcript(project, 'session-coder-demo', [usageLine('c1', at, { input_tokens: 100, cache_creation_input_tokens: 2000, cache_read_input_tokens: 40000, output_tokens: 900 })])
-  transcript(project, 'session-orchestrator', [usageLine('o1', at, { input_tokens: 10, cache_creation_input_tokens: 500, cache_read_input_tokens: 9000, output_tokens: 300 }, 'claude-opus-5-5')])
+  transcript(join(project.taskDir('demo'), 'sessions', 'coder'), [usageLine('c1', at, { input: 100, cacheWrite: 2000, cacheRead: 40000, output: 900, cost: 0.0182 })])
+  transcript(orchestratorFile, [usageLine('o1', at, { input: 10, cacheWrite: 500, cacheRead: 9000, output: 300, cost: 0.01034 }, 'claude-opus-5-5')])
   // Still working when the ask returns.
   project.herdr.script(script => {
     script.wait = { 'coder-demo': ['timeout'] }
@@ -304,11 +296,11 @@ test('the task view follows agents, steps, tokens and activity', { skip: 'Slice 
   assert.equal(coder.calls, 2)
   assert.deepEqual(rounded(coder).usage, { input: 100, cacheWrite: 2000, cacheRead: 40000, output: 900, cost: 0.0182, unpriced: 0 })
   assert.equal(coder.context, 42100)
-  assert.equal(coder.contextWindow, 1000000, 'Sonnet 5.5 has a 1M window')
+  assert.equal(coder.contextWindow, 200000, 'a model pi does not list gets the usual window')
   const lead = task.agents.find(agent => agent.role === 'orchestrator')
   assert.equal(lead.state, 'running')
-  assert.equal(rounded(lead).usage.cost, 0.01034, 'Opus 5.5: $4 in, $20 out, cache reads at $0.20')
-  assert.equal(lead.model, 'claude-opus-5-5')
+  assert.equal(rounded(lead).usage.cost, 0.01034, 'the cost is the one pi charged')
+  assert.equal(lead.model, 'anthropic/claude-opus-5-5')
   assert.deepEqual(rounded(task.stats).usage, { input: 110, cacheWrite: 2500, cacheRead: 49000, output: 1200, cost: 0.02854, unpriced: 0 })
   assert.equal(task.now, 'Working: Coder', 'the phase says coding throughout: the line says who is at work')
   assert.equal(task.steps.find(step => step.n === 3).status, 'active')
@@ -350,8 +342,7 @@ test('settings save only from our own page, with its token, as JSON, over the la
   const { editToken } = (await dash.get('/api/session')).json()
   const read = (await dash.get('/api/projects/proj1/settings')).json()
   assert.equal(read.values.timeouts.coder, 30)
-  assert.equal(read.options.models.source, 'enki', 'without Claude Code’s catalog, enki’s own list')
-  assert.ok(read.options.models.models.some(model => model.id === 'claude-opus-5-5'))
+  assert.deepEqual([read.options.models.source, read.options.models.models], ['none', []], 'without pi, no models are offered')
   assert.equal((await dash.get('/api/projects/proj1/skills')).status, 200)
   assert.equal((await dash.get('/api/projects/nope/settings')).status, 404)
 
@@ -512,11 +503,12 @@ test('a task from before workflows shows its own five agents and no graph, whate
   assert.equal(project.enki(['status']).code, 0, 'the CLI reads it too')
 })
 
-test('the project view lists tasks, finished days and tokens by role', { skip: 'Slice 6: tokens come from pi session files' }, async t => {
+test('the project view lists tasks, finished days and tokens by role', async t => {
   const project = makeProject()
-  project.enki(['task', 'new', 'demo'])
+  const orchestratorFile = join(project.base, 'sessions', 'orchestrator.jsonl')
+  project.enki(['task', 'new', 'demo'], { PI_SESSION_ID: 'orch', PI_SESSION_FILE: orchestratorFile })
   const at = new Date().toISOString()
-  transcript(project, 'session-orchestrator', [usageLine('o1', at, { input_tokens: 0, cache_creation_input_tokens: 700, cache_read_input_tokens: 0, output_tokens: 300 })])
+  transcript(orchestratorFile, [usageLine('o1', at, { cacheWrite: 700, output: 300, cost: 0.00475 })])
   project.enki(['phase', 'done', '--abandon'])
   const dash = dashboardFor(t, project)
   dash.run()
@@ -596,10 +588,11 @@ test('the project’s tokens are counted by agent type, whatever step or agent r
   const project = makeProject()
   const at = new Date().toISOString()
   const spend = (task, session, tokens) => {
-    transcript(project, session, [usageLine(`${session}-1`, at, { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: tokens })])
+    const folder = join(project.base, 'sessions', session)
+    transcript(folder, [usageLine(`${session}-1`, at, { output: tokens })])
     const path = join(project.taskDir(task), 'state.json')
     const state = JSON.parse(readFileSync(path, 'utf8'))
-    state.agents = { ...state.agents, coder: { name: `coder-${task}`, session } }
+    state.agents = { ...state.agents, coder: { name: `coder-${task}`, session: folder } }
     // An agent from before types: a test writer, by what it may do.
     if (task === 'mine') state.team.coder = { ...state.team.coder, role: 'docs-tests', name: 'Docs tests', type: undefined, capabilities: { write: 'tests' } }
     writeFileSync(path, JSON.stringify(state))
@@ -635,4 +628,19 @@ test('the Map page reads each repo’s codebase map from its checked-out branch,
   assert.deepEqual(map.edges, [{ from: 'web:README.md', to: 'web:shop/README.md', kind: 'tree' }])
   assert.equal((await dash.get('/api/projects/nope/map')).status, 404)
   assert.equal((await dash.get('/map.js')).status, 200)
+})
+
+test('with enkid the agents’ states come from the daemon, and a lost daemon shows as errors', async t => {
+  const project = makeProject()
+  const env = { ENKI_BACKEND: 'rpc', ENKI_PI_BIN: join(repoRoot, 'tests/helpers/fake-pi.mjs'), ENKI_DAEMON_IDLE_MS: '2000' }
+  t.after(() => project.enki(['daemon', 'stop'], env))
+  assert.equal(project.enki(['task', 'new', 'demo'], env).code, 0)
+  const dash = dashboardFor(t, project, env)
+  dash.run()
+  const id = project.state('demo').id
+  const agents = async () => (await (await dash.get(`/api/projects/proj1/tasks/${encodeURIComponent(id)}`)).json()).agents
+  const scout = async () => (await agents()).find(agent => agent.role === 'scout').state
+  assert.equal(await scout(), 'idle')
+  assert.equal(project.enki(['daemon', 'stop'], env).code, 0)
+  assert.ok(await waitFor(async () => (await scout()) === 'error'), 'its worker died with the daemon')
 })

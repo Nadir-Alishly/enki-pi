@@ -73,5 +73,14 @@ export function sendKeys() {
   throw new Error('A pi worker has no terminal to send keys to: it never waits on a dialog.')
 }
 
+/** Every live worker, or [] when enkid isn't running (then none are). */
+export async function listAgents() {
+  try {
+    return (await post('list')).agents
+  } catch {
+    return []
+  }
+}
+
 export const stopAgent = name => daemon('stop', { name })
 export const shutdown = () => post('shutdown').catch(() => {})

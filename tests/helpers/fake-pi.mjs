@@ -5,6 +5,12 @@ import { join } from 'node:path'
 import { recordEvent } from '../../src/state.mjs'
 
 const args = process.argv.slice(2)
+if (args[0] === '--version') { console.log('0.0.0-fake'); process.exit(0) }
+if (args[0] === 'list') process.exit(0)
+if (args[0] === '--list-models') {
+  console.log(['provider       model             context  max-out  thinking  images', 'anthropic      claude-opus-5-5   1M       128K     yes       yes', 'anthropic      claude-haiku-4-5  200K     64K      yes       yes', 'local          tiny              32K      4K       no        no'].join('\n'))
+  process.exit(0)
+}
 const dir = args[args.indexOf('--session-dir') + 1]
 mkdirSync(dir, { recursive: true })
 const file = join(dir, '2026-12-06T10-00-00-000Z_fake.jsonl')

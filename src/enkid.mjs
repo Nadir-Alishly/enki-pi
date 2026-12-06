@@ -50,6 +50,7 @@ export function serve() {
   const routes = {
     health: () => ({ pid: process.pid }),
     start,
+    list: () => ({ agents: [...agents.keys()].flatMap(name => (status(name) ? [{ name, ...status(name) }] : [])) }),
     get: ({ name }) => ({ agent: status(name) }),
     prompt,
     wait,

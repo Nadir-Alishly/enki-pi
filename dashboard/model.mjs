@@ -13,6 +13,8 @@ import { mapGraph } from '../src/map.mjs'
 import { enkiHome, listTasks, readEvents } from '../src/state.mjs'
 import { git, goalOf } from '../src/worktrees.mjs'
 import { addUsage, emptyUsage } from './pricing.mjs'
+import { modelCatalog } from './models.mjs'
+import * as rpc from '../src/agents-rpc.mjs'
 
 const run = promisify(execFile)
 
@@ -20,8 +22,9 @@ const run = promisify(execFile)
 export const AGENT_ROLES = ['orchestrator', ...LEGACY_TEAM]
 export const ROLE_LABELS = { orchestrator: 'Orchestrator', scout: 'Scout', coder: 'Coder', tester: 'Tester', qa: 'QA', reviewer: 'Reviewer' }
 
-/** herdr's live agents, or null when herdr can't be reached. */
-export async function herdrAgents() {
+/** The live workers: enkid's, or herdr's with ENKI_BACKEND=herdr. null when they can't be reached. */
+export async function liveAgents() {
+  if (process.env.ENKI_BACKEND !== 'herdr') return rpc.listAgents()
   try {
     const { stdout } = await run(process.env.ENKI_HERDR_BIN || 'herdr', ['agent', 'list'], { timeout: 5000 })
     return JSON.parse(stdout).result.agents ?? []
@@ -191,23 +194,13 @@ export function taskSummary(task, events, live) {
 const STATES = { working: 'running', blocked: 'needs-you', idle: 'idle', done: 'done' }
 
 /** The orchestrator's sessions: one per start or /clear, recorded at task creation and by the SessionStart hook. */
-const orchestratorSessions = (events, task, live) => {
-  const sessions = events.filter(event => event.type === 'orchestrator.session').map(event => event.data.session)
-  const current = task && (live ?? []).find(agent => agent.pane_id === task.orchestratorPane)?.agent_session?.value
-  if (current && task.phase !== 'done') sessions.push(current)
-  return [...new Set(sessions.filter(Boolean))]
-}
+const orchestratorSessions = events => [...new Set(events.filter(event => event.type === 'orchestrator.session').map(event => event.data.file ?? event.data.session).filter(Boolean))]
 
-/**
- * The model's context window. Claude Code gives every plan, Pro included, the full 1M window on the
- * models that have one: the 5 family and Opus or Sonnet 4.6 and later. A "[1m]" model name asks for it
- * on older ones. Anything seen above the table's figure means the session had the larger window.
- */
+/** The model's context window, as pi lists it. A model pi doesn't list gets the usual 200K, or more if the session was seen past it. */
 export function windowFor(model, context = 0) {
-  const name = model ?? ''
-  const large = /\[1m\]$/i.test(name) || /^claude-(fable|mythos|opus|sonnet|haiku)-5/.test(name) || /^claude-(opus|sonnet)-4-([6-9]|\d\d)/.test(name)
-  const size = large ? 1000000 : 200000
-  return context > size ? 1000000 : size
+  const listed = modelCatalog().models.find(item => item.id === model)?.window
+  const size = listed ?? 200000
+  return context > size ? Math.max(context, 1000000) : size
 }
 
 function agentCards(task, events, live, tokens, config, styles) {
@@ -220,14 +213,15 @@ function agentCards(task, events, live, tokens, config, styles) {
   const roles = task.run || hasTeam(task) ? ['orchestrator', ...steps] : AGENT_ROLES.filter(role => role !== 'qa' || task.qa !== false)
   return roles.map(role => {
     const known = role === 'orchestrator' ? null : task.agents?.[role]
-    const herdr = role === 'orchestrator' ? (live ?? []).find(agent => agent.pane_id === task.orchestratorPane) : known && names.get(known.name)
+    // With enkid the orchestrator is a pi session, not a worker: it is there as long as the task is open.
+    const herdr = role === 'orchestrator' ? (process.env.ENKI_BACKEND === 'herdr' ? (live ?? []).find(agent => agent.pane_id === task.orchestratorPane) : { agent_status: 'idle' }) : known && names.get(known.name)
     let state
     if (role !== 'orchestrator' && !known) state = 'not-started'
     else if (done) state = 'done'
     else if (herdr) state = STATES[herdr.agent_status] ?? 'idle'
     else if (role === 'orchestrator' || live === null) state = 'stopped'
     else state = 'error'
-    const sessions = role === 'orchestrator' ? orchestratorSessions(events, task, live) : [known?.session].filter(Boolean)
+    const sessions = role === 'orchestrator' ? orchestratorSessions(events) : [known?.session].filter(Boolean)
     const found = sessions.map(session => tokens.session(session)).filter(Boolean)
     const usage = found.reduce((sum, item) => addUsage(sum, item.usage), emptyUsage())
     const latest = found.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).at(-1)
@@ -451,7 +445,7 @@ export function projectDetail(project, live, tokens) {
   const tasks = listTasks(project.root)
   const withEvents = tasks.map(task => ({ task, events: readEvents(task.taskDir) }))
   const sessionsOf = ({ task, events }) => [
-    ...orchestratorSessions(events, task, live).map(session => ['orchestrator', session]),
+    ...orchestratorSessions(events).map(session => ['orchestrator', session]),
     // By agent type, not step: a step's id can mean another agent in another task.
     ...Object.entries(task.agents ?? {}).filter(([, agent]) => agent.session).map(([step, agent]) => [teamOf(task)[step] ? typeOf(teamOf(task)[step]) : step, agent.session]),
   ]
@@ -542,7 +536,7 @@ export function fingerprint(live, tokens) {
       }
       if (task.phase !== 'done') {
         for (const agent of Object.values(task.agents ?? {})) parts.push(tokens.size(agent.session))
-        for (const session of orchestratorSessions(readEvents(task.taskDir), task, live)) parts.push(tokens.size(session))
+        for (const session of orchestratorSessions(readEvents(task.taskDir))) parts.push(tokens.size(session))
       }
     }
   }

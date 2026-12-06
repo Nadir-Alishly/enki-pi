@@ -22,7 +22,7 @@ const FLAGS = [
   ['specs', 'Writes the spec', 'Writes the spec the user approves first: what to build. A step with this leads into Spec approval, and writes nothing else.'],
   ['plans', 'Plans', 'Writes the plan the user approves after the spec. A step with this leads into Approval, and writes nothing else.'],
 ]
-const EFFORT_WORDS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' }
+const EFFORT_WORDS = { off: 'no thinking', minimal: 'minimal thinking', low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' }
 const RULE = { none: 'writes nothing but its report', tests: 'writes test files only', code: 'writes code, never tests', all: 'writes code and tests', map: 'writes the codebase map, nothing else' }
 // The DOM's own replaceChildren prints false as text; h() skips it, and so does this.
 const fill = (node, ...kids) => node.replaceChildren(...kids.filter(kid => kid !== false && kid != null))
@@ -522,7 +522,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
     const ro = readOnly(e)
     const model = h('select', { id: 'ad-model', class: 'ainput select', disabled: ro }, h('option', { value: '' }, 'Enki’s default (Sonnet 5.5)'), s.data.models.map(item => h('option', { value: item.id, selected: item.id === a.model }, item.label ?? item.id)), a.model && !s.data.models.some(item => item.id === a.model) && h('option', { value: a.model, selected: true }, a.model))
     model.addEventListener('change', () => change(s, e, d => { if (model.value) d.agent.model = model.value; else delete d.agent.model }))
-    const effort = h('select', { id: 'ad-effort', class: 'ainput select', disabled: ro }, h('option', { value: '' }, 'High (enki’s default)'), s.data.efforts.map(item => h('option', { value: item, selected: item === a.effort }, (EFFORT_WORDS[item] ?? item).replace(/^./, c => c.toUpperCase()))))
+    const effort = h('select', { id: 'ad-effort', class: 'ainput select', disabled: ro }, h('option', { value: '' }, 'High (default)'), s.data.efforts.map(item => h('option', { value: item, selected: item === a.effort }, (EFFORT_WORDS[item] ?? item).replace(/^./, c => c.toUpperCase()))))
     effort.addEventListener('change', () => change(s, e, d => { if (effort.value) d.agent.effort = effort.value; else delete d.agent.effort }))
     const minutes = e.ui.timeout ?? (a.timeout ? String(Math.round(a.timeout / 60000)) : '')
     const timeout = input(e, {
@@ -568,7 +568,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
         'div',
         { class: 'aform__grid aform__grid--3' },
         field('ad-model', 'Model', model),
-        field('ad-effort', 'Effort', effort),
+        field('ad-effort', 'Thinking', effort),
         h('div', { class: 'aform' }, h('label', { for: 'ad-to' }, 'Timeout'), h('div', { class: 'askill__add', style: { alignItems: 'center' } }, timeout, h('span', { class: 'libcard2__muted' }, 'min')), h('span', { class: 'aform__help' }, 'How long one visit may take before enki hands it back.'), errs.timeout && h('span', { class: 'aform__err' }, `Error: ${errs.timeout}`)),
       ),
       h(

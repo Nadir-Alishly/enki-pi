@@ -34,7 +34,7 @@ export default function (pi: ExtensionAPI) {
     startWorkerSession({ source: event.reason ?? null })
     // shortcut: a failure here only skips the dashboard link and session record; the policy gate never depends on it.
     try {
-      startOrchestratorSession({ cwd: ctx.cwd, sessionId: ctx.sessionManager.getSessionId?.() ?? null, source: event.reason ?? null })
+      startOrchestratorSession({ cwd: ctx.cwd, sessionId: ctx.sessionManager.getSessionId?.() ?? null, sessionFile: ctx.sessionManager.getSessionFile?.() ?? null, source: event.reason ?? null })
     } catch {}
   })
 

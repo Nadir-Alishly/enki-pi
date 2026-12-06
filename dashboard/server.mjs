@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { enkiHome, writeJsonAtomic } from '../src/state.mjs'
 import { buildId, dashboardDir } from './build.mjs'
-import { fingerprint, herdrAgents, projectDetail, projectList, projectMap, projects, taskDetail } from './model.mjs'
+import { fingerprint, liveAgents, projectDetail, projectList, projectMap, projects, taskDetail } from './model.mjs'
 import { agentAction, exportAgentBundle, readAgents } from './agents.mjs'
 import { exportBundle, libraryAction, readLibrary } from './library.mjs'
 import { configHashes, projectSkills, readSettings, saveSettings, SettingsError } from './settings.mjs'
@@ -74,7 +74,7 @@ function shutdown() {
 }
 
 async function refresh() {
-  live = await herdrAgents()
+  live = await liveAgents()
   const { key, open } = fingerprint(live, tokens)
   openTasks = open
   configs = configHashes(projects())
