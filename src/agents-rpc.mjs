@@ -52,11 +52,11 @@ async function daemon(route, body) {
   throw Object.assign(new Error('enkid did not start'), { code: 'enkid_failed' })
 }
 
-export async function startAgent({ name, args, cwd, env, taskDir, role }) {
+export async function startAgent({ name, args, cwd, env, taskDir, role, container }) {
   // A worker that comes back after the daemon was lost carries on in its old conversation.
   const dir = args[args.indexOf('--session-dir') + 1]
   const resumed = dir && existsSync(dir) && readdirSync(dir).some(file => file.endsWith('.jsonl'))
-  return daemon('start', { name, args: resumed ? [...args, '--continue'] : args, cwd, env, taskDir, role })
+  return daemon('start', { name, args: resumed ? [...args, '--continue'] : args, cwd, env, taskDir, role, container })
 }
 
 /** The agent object, or null when no such worker is live. Its `error` is the model's, when its last run failed. */

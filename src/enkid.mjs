@@ -28,9 +28,9 @@ export async function serve() {
     return agent?.worker.child.exitCode === null ? { agent_status: agent.status, error: agent.error, tool: agent.tool } : null
   }
 
-  async function start({ name, args, cwd, env, taskDir, role }) {
+  async function start({ name, args, cwd, env, taskDir, role, container }) {
     if (status(name)) return { started: false }
-    const worker = await startWorker({ taskDir, role, args, cwd, env })
+    const worker = await startWorker({ taskDir, role, args, cwd, env, container })
     const session = args[args.indexOf('--session-dir') + 1]
     const agent = { worker, status: 'idle', error: null, session, tool: null }
     // The worker's own events say what it is doing: no transcript reading needed.

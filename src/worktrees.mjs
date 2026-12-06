@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { globToRegExp } from './policy.mjs'
+import { shell } from './sandbox.mjs'
 
 export class WorktreeError extends Error {}
 
@@ -186,9 +187,10 @@ export function writeEnvFiles(repo, values) {
 }
 
 /** For `Scope: deps`: the task gets its own install, instead of the main tree's. */
-export function installDependencies(repo, command) {
+export function installDependencies(repo, command, container = null) {
   for (const path of repo.linked ?? []) rmSync(join(repo.workdir, path), { force: true })
-  execFileSync('sh', ['-c', command], { cwd: repo.workdir, stdio: ['ignore', 'pipe', 'pipe'], timeout: 900000 })
+  const run = shell(container, { command, cwd: repo.workdir })
+  execFileSync(run.file, run.args, { ...run.options, stdio: ['ignore', 'pipe', 'pipe'], timeout: 900000 })
 }
 
 function removeFilledIn(repos) {

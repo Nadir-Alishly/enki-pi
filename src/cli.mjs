@@ -158,6 +158,10 @@ async function doctor() {
           console.log(`note: ${repo.name} has no codebase map yet. Build one with a task on the map workflow: enki task new <name> --workflow map --repo ${repo.name}`)
         }
       }
+      if (config.sandbox.mode === 'docker') {
+        const server = versionOf(process.env.ENKI_DOCKER_BIN || 'docker', ['version', '--format', '{{.Server.Version}}'])
+        add(Boolean(server), server ? `Docker ${server}` : 'Docker', server ? '' : 'sandbox.mode is "docker", and the docker daemon did not answer')
+      }
       if (config.browser.driver === 'playwright' && config.repos.some(repo => repo.url)) {
         const problem = playwright.playwrightProblem(config)
         add(!problem, 'Playwright for QA', problem ?? '')

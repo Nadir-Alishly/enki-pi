@@ -12,6 +12,7 @@ import { runChecks, snapshotTree, tracksChanges, treeChanges } from './checks.mj
 import { checkTaskMaps, hasMap, mapIsEmpty, unmappedNotes } from './map.mjs'
 import * as herdr from './herdr.mjs'
 import * as rpc from './agents-rpc.mjs'
+import * as sandbox from './sandbox.mjs'
 import { HerdrError } from './herdr.mjs'
 import { pluginRoot } from './paths.mjs'
 import { availableSkills, resolveSkill, skillWarnings, SkillError } from './skills.mjs'
@@ -65,6 +66,19 @@ const agentSteps = team => Object.keys(team)
 // Workers run under enkid (pi over RPC) unless ENKI_BACKEND=herdr puts each one in a herdr pane.
 const useHerdr = () => process.env.ENKI_BACKEND === 'herdr'
 const agents = new Proxy({}, { get: (_, key) => (useHerdr() ? herdr : rpc)[key] })
+
+/** The container a task's code runs in, started again if it stopped; null when the task has none. Keeps state.sandbox current. */
+function ensureSandbox(task, config) {
+  if (!task.sandbox) return null
+  let info
+  try {
+    info = sandbox.up(task, config)
+  } catch (error) {
+    throw new EnkiError(`The task's container could not start: ${String(error.stderr || error.message).trim().slice(0, 500)}`)
+  }
+  if (JSON.stringify(info) !== JSON.stringify(task.sandbox)) updateState(task.taskDir, current => { current.sandbox = info })
+  return info.container
+}
 
 function requireHerdr() {
   if (useHerdr() && !herdr.inHerdr()) throw new EnkiError('Not running inside herdr. Enki needs a herdr pane: start herdr, then run pi there.')
@@ -267,7 +281,9 @@ function workerArgs(state, config, role) {
   if (model) args.push('--model', model)
   if (thinking) args.push('--thinking', thinking)
   // Installed at user scope the extension loads by itself; a working copy is named like this instead.
-  if (process.env.ENKI_DEV_PLUGIN_DIR) args.push('-e', join(process.env.ENKI_DEV_PLUGIN_DIR, 'pi/extension.ts'))
+  // A container has no installed packages: it loads the extension from the (read-only) plugin folder.
+  if (state.sandbox) args.push('-e', join(pluginRoot, 'pi/extension.ts'))
+  else if (process.env.ENKI_DEV_PLUGIN_DIR) args.push('-e', join(process.env.ENKI_DEV_PLUGIN_DIR, 'pi/extension.ts'))
   return args
 }
 
@@ -282,8 +298,10 @@ async function waitForHookReady(taskDir, role, since) {
 
 /** Idempotent, so it can be run again after the user answers a startup prompt in the pane. */
 export async function startRole(taskDir, role) {
-  const state = readState(taskDir)
+  let state = readState(taskDir)
   const config = loadTaskConfig(state)
+  const container = ensureSandbox(state, config)
+  state = readState(taskDir)
   const name = agentName(role, state.slug)
   const pane = state.herdr.panes[role] ?? null
   if (useHerdr() && !pane) throw new EnkiError(`No pane recorded for ${role}.`)
@@ -299,7 +317,7 @@ export async function startRole(taskDir, role) {
   }
   if (!live) {
     try {
-      await agents.startAgent({ name, pane, args: workerArgs(state, config, role), cwd: teamCwd(state), env: workerEnv(state, role), taskDir, role })
+      await agents.startAgent({ name, pane, args: workerArgs(state, config, role), cwd: teamCwd(state), env: workerEnv(state, role), taskDir, role, container })
     } catch (error) {
       if (!useHerdr() && /did not report ready/.test(error.message)) throw new EnkiError(`${name} did not become ready: ${error.message}. Check that pi works on its own (pi --version), then run: enki start ${role}`, EXIT.blocked)
       if (error instanceof HerdrError && error.code === 'agent_not_ready') {
@@ -368,6 +386,15 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   const slug = name.split('/').at(-1)
   const branch = name
   let config = loadProjectConfig(root)
+  if (sandbox.enabled(config)) {
+    if (useHerdr()) throw new EnkiError('sandbox.mode "docker" needs the enkid backend: unset ENKI_BACKEND=herdr.')
+    // Built before anything is made, so a missing docker or a failed build leaves nothing behind.
+    try {
+      sandbox.ensureImage(root)
+    } catch (error) {
+      throw new EnkiError(`The sandbox image could not be made: ${String(error.stderr || error.message).trim().slice(-600)}`)
+    }
+  }
   const existing = listTasks(root).find(task => task.slug === slug && task.phase !== 'done')
   if (existing) throw new EnkiError(`Task "${slug}" is already open: ${existing.taskDir}. Use: enki resume ${slug}`)
   const continues = on ? continuedFrom(root, on) : null
@@ -472,6 +499,10 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   if (process.env.PI_SESSION_ID) recordEvent(taskDir, 'orchestrator.session', { session: process.env.PI_SESSION_ID, file: process.env.PI_SESSION_FILE ?? null })
   ensureDashboard({ wait: false }).catch(() => {})
 
+  if (sandbox.enabled(config)) {
+    updateState(taskDir, current => { current.sandbox = { container: null } })
+    ensureSandbox(readState(taskDir), config)
+  }
   const grid = useHerdr() ? await buildPanes(state, agentSteps(state.team)) : { tab: null, panes: {} }
   updateState(taskDir, current => {
     current.herdr = grid
@@ -573,7 +604,7 @@ async function prepareWorktreeForTeam(task, config) {
       if (!changesDeps && !(missing.length > 0 && install && hasCode(repo))) continue
       if (!install) throw new EnkiError(`The plan changes dependencies, so ${repo.name} needs its own install, but worktree.install isn't set in .enki/config.json.`)
       try {
-        installDependencies(repo, install)
+        installDependencies(repo, install, ensureSandbox(task, config))
       } catch (error) {
         throw new EnkiError(`"${install}" failed in ${repo.workdir}: ${String(error.stderr || error.message).trim().slice(0, 600)}`)
       }
@@ -1270,9 +1301,11 @@ export async function verify({ root, slug, step = null, baseline = false, knownF
     recordEvent(task.taskDir, 'step.started', { step: node })
     markVerifySteps(task.taskDir, node, 'active')
   }
+  const container = ensureSandbox(task, config)
   const results = await runChecks({
     repos: task.repos,
     config,
+    container,
     envFor: repo => task.env?.[repo.name] ?? {},
     taskDir: task.taskDir,
     label: baseline ? 'baseline' : `r${task.round}`,
@@ -1453,10 +1486,11 @@ const STOP_TIMEOUT_MS = 60000
 const STOP_WAIT_MS = 10000
 
 /** Runs the project's stop command. Returns what went wrong, or null. */
-async function runStopCommand(devServer, repo) {
+async function runStopCommand(devServer, repo, container = null) {
   if (!devServer.stop) return null
   try {
-    await promisify(execFile)('sh', ['-c', devServer.stop], { cwd: repo.workdir, timeout: STOP_TIMEOUT_MS })
+    const { file, args, options } = sandbox.shell(container, { command: devServer.stop, cwd: repo.workdir })
+    await promisify(execFile)(file, args, { ...options, timeout: STOP_TIMEOUT_MS })
     return null
   } catch (error) {
     return String(error.stderr || error.message).trim().slice(0, 400)
@@ -1504,7 +1538,11 @@ const serverRepos = task => task.repos.filter(repo => repo.url)
 const sourceRepo = (config, repo) => config.repos.find(item => item.name === repo.name)
 
 /** Ends a server enki started: its herdr tab, or its process group. */
-async function closeServer({ tab, pid }) {
+async function closeServer({ tab, pid, container, pidfile }) {
+  if (container && pidfile) {
+    const { file, args } = sandbox.inContainer(container, { cwd: '/', args: ['sh', '-c', `kill -TERM -- -$(cat '${pidfile}') 2>/dev/null; true`] })
+    await promisify(execFile)(file, args, { timeout: 15000 }).catch(() => {})
+  }
   if (tab) {
     await herdr.closeTab(tab).catch(error => {
       if (error.code !== 'tab_not_found') throw error
@@ -1529,18 +1567,25 @@ async function startServer(task, config, repo) {
   if (!devServer.start) throw new EnkiError(`No start command for ${repo.name}. Add devServer.start to .enki/config.json.`)
   if (owned) await closeServer(owned) // Its server died: replace what is left of it.
 
+  const container = task.sandbox?.container ?? null
   const label = `${task.slug}-${repo.name}`.replaceAll('/', '-')
   const home = useHerdr() ? await herdr.createTab({ workspace: process.env.HERDR_WORKSPACE_ID, cwd: repo.workdir, label, env: {} }) : null
   // Panes run the user's login shell, which may be fish. A script keeps the command in plain sh.
   const script = join(task.taskDir, `server-${repo.name.replaceAll('/', '-')}.sh`)
-  const env = { ...(repo.port ? { PORT: String(repo.port) } : {}), ...task.env?.[repo.name] }
+  // A server in a container is reached through its published port, so it has to listen on more than the container's own loopback.
+  const env = { ...(repo.port ? { PORT: String(repo.port) } : {}), ...(container ? { HOST: '0.0.0.0' } : {}), ...task.env?.[repo.name] }
   const exports = Object.entries(env).map(([key, value]) => `export ${key}='${String(value).replaceAll("'", "'\\''")}'`)
   const command = repo.port ? fill(devServer.start, { ...portValues(task, config), port: repo.port }) : devServer.start
   writeFileSync(script, `${[...exports, command].join('\n')}\n`)
   const log = join(task.taskDir, `server-${repo.name.replaceAll('/', '-')}.log`)
   let pid = null
+  const pidfile = container ? `${script}.pid` : null
   if (home) await herdr.runInPane(home.rootPane, `sh '${script}'`)
-  else {
+  else if (container) {
+    // Its own session, so the pid in the file is the whole server's process group.
+    const { file, args } = sandbox.inContainer(container, { cwd: repo.workdir, args: ['sh', '-c', `setsid sh '${script}' > '${log}' 2>&1 < /dev/null & echo $! > '${pidfile}'`] })
+    await promisify(execFile)(file, args, { timeout: 30000 })
+  } else {
     // Its own process group, so stopping it takes down what the command started too.
     const out = openSync(log, 'w')
     const child = spawn('sh', [script], { cwd: repo.workdir, detached: true, stdio: ['ignore', out, out] })
@@ -1550,14 +1595,14 @@ async function startServer(task, config, repo) {
   }
   if (!(await poll(() => responds(repo.url), config.timeouts.server))) {
     const output = home ? await herdr.readPane(home.rootPane).catch(() => '') : readFileSync(log, 'utf8').slice(-4000)
-    await closeServer({ tab: home?.tabId, pid })
-    await runStopCommand(devServer, repo) // Clears anything a partial start left behind.
+    await closeServer({ tab: home?.tabId, pid, container, pidfile })
+    await runStopCommand(devServer, repo, container) // Clears anything a partial start left behind.
     recordEvent(task.taskDir, 'server.failed', { repo: repo.name, command: devServer.start })
     const hint = repo.port && !devServer.start.includes('{port}') ? `\n\n${portHint(repo.name, repo.port)}` : ''
     throw new EnkiError(`"${devServer.start}" didn't bring ${repo.name} up at ${repo.url} within ${config.timeouts.server} ms. If the command or URL is wrong, correct .enki/config.json and the repo notes.${hint}\n\n--- server output ---\n${output.trimEnd()}`)
   }
   updateState(task.taskDir, current => {
-    current.servers = { ...current.servers, [repo.name]: { tab: home?.tabId ?? null, pane: home?.rootPane ?? null, pid, startedAt: new Date().toISOString() } }
+    current.servers = { ...current.servers, [repo.name]: { tab: home?.tabId ?? null, pane: home?.rootPane ?? null, pid, container, pidfile, startedAt: new Date().toISOString() } }
   })
   recordEvent(task.taskDir, 'server.started', { repo: repo.name, command: devServer.start, tab: home?.tabId ?? null, pid })
   return `${repo.name}: started at ${repo.url}`
@@ -1567,7 +1612,7 @@ async function stopServer(task, config, repo) {
   const owned = readState(task.taskDir).servers?.[repo.name]
   if (!owned) throw new EnkiError(`${repo.name} wasn't started by enki, so enki won't stop it. Ask the user.`)
   const { devServer } = sourceRepo(config, repo)
-  const stopFailure = await runStopCommand(devServer, repo)
+  const stopFailure = await runStopCommand(devServer, repo, owned.container)
   await closeServer(owned)
   const down = await poll(async () => !(await responds(repo.url)), Math.min(STOP_WAIT_MS, config.timeouts.server))
   updateState(task.taskDir, current => {
@@ -1724,6 +1769,8 @@ export async function setPhase({ root, slug, phase, abandon = false }) {
 async function finishTask(task, abandon) {
   const config = loadTaskConfig(task)
   const notes = await serverCleanup(task)
+  // Nothing of the task runs after this: its container, proxy and network go before its worktrees are committed.
+  if (task.sandbox) sandbox.down(task)
   // A map task folded the old notes into the map, and the orchestrator has read what was dropped.
   if (!abandon && writesMap(teamOf(task))) {
     for (const repo of task.repos.filter(item => hasMap(item.memoryDir))) {

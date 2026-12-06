@@ -1,6 +1,7 @@
 // Facts enki works out for itself: what the coder changed, and whether the tests pass.
 // Neither depends on an agent's report.
 import { execFileSync, spawn } from 'node:child_process'
+import { shell } from './sandbox.mjs'
 import { createHash } from 'node:crypto'
 import { closeSync, lstatSync, openSync, readFileSync, readlinkSync, writeSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -79,11 +80,12 @@ export function changedSource(repos, snapshot) {
   return changed
 }
 
-function runCommand(command, cwd, logPath, timeout, env = {}) {
+function runCommand(command, cwd, logPath, timeout, env = {}, container = null) {
   return new Promise(done => {
     const log = openSync(logPath, 'a')
     writeSync(log, `\n$ ${command}\n`)
-    const child = spawn('sh', ['-c', command], { cwd, stdio: ['ignore', log, log], detached: true, env: { ...process.env, ...env } })
+    const run = shell(container, { command, cwd, env })
+    const child = spawn(run.file, run.args, { ...run.options, stdio: ['ignore', log, log], detached: true })
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
@@ -106,14 +108,14 @@ function runCommand(command, cwd, logPath, timeout, env = {}) {
 const tail = (path, lines) => readFileSync(path, 'utf8').trimEnd().split('\n').slice(-lines).join('\n')
 
 /** Runs each repo's test, lint and gate commands. */
-export async function runChecks({ repos, config, taskDir, label, timeout, envFor = () => ({}) }) {
+export async function runChecks({ repos, config, taskDir, label, timeout, envFor = () => ({}), container = null }) {
   const results = []
   for (const repo of repos) {
     const source = config.repos.find(item => item.name === repo.name)
     const commands = [...source.test, ...source.lint, ...(source.gate?.commands ?? [])]
     const logPath = join(taskDir, `verify-${label}-${repo.name.replaceAll('/', '-')}.log`)
     for (const command of commands) {
-      const code = await runCommand(command, repo.workdir, logPath, timeout, envFor(repo))
+      const code = await runCommand(command, repo.workdir, logPath, timeout, envFor(repo), container)
       results.push({ repo: repo.name, command, code, logPath, tail: code === 0 ? '' : tail(logPath, 20) })
     }
   }

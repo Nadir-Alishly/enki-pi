@@ -36,6 +36,8 @@ export const DEFAULTS = {
   ports: { from: 4400, to: 4999 },
   worktree: { copy: ['.env', '.env.*'], link: ['node_modules'], install: null, env: {} },
   database: null,
+  // mode "docker": the task's workers, tests and dev server run in one container with limited network access.
+  sandbox: { mode: 'off', allow: [], env: [], authFile: false },
 }
 
 const DEFAULT_TEST_GLOBS = [
@@ -206,6 +208,17 @@ export function validateConfig(raw) {
   if (raw.memory !== undefined && !['repo', 'private'].includes(raw.memory)) problems.push('memory: must be "repo" or "private"')
   if (raw.memory === 'private' && raw.worktrees === false) problems.push('memory: "private" needs worktrees, because memory follows the task branch enki commits')
   if (raw.worktrees !== undefined && typeof raw.worktrees !== 'boolean') problems.push('worktrees: must be true or false')
+  if (raw.sandbox !== undefined) {
+    const sandbox = raw.sandbox
+    if (sandbox === null || typeof sandbox !== 'object' || Array.isArray(sandbox)) problems.push('sandbox: must be an object')
+    else {
+      if (sandbox.mode !== undefined && !['off', 'docker'].includes(sandbox.mode)) problems.push('sandbox.mode: must be "off" or "docker"')
+      for (const key of ['allow', 'env']) if (sandbox[key] !== undefined && !(Array.isArray(sandbox[key]) && sandbox[key].every(item => typeof item === 'string'))) problems.push(`sandbox.${key}: must be a list of strings`)
+      if (sandbox.authFile !== undefined && typeof sandbox.authFile !== 'boolean') problems.push('sandbox.authFile: must be true or false')
+      for (const key of Object.keys(sandbox)) if (!['mode', 'allow', 'env', 'authFile'].includes(key)) problems.push(`sandbox.${key}: unknown setting`)
+    }
+    if (sandbox?.mode === 'docker' && raw.worktrees === false) problems.push('sandbox: "docker" needs worktrees, because the container mounts the task\'s own worktree and nothing else')
+  }
   if (raw.baseBranch !== undefined && !isBranchName(raw.baseBranch)) problems.push('baseBranch: the name of a branch, like "dev"')
   if (raw.worktree !== undefined) validateWorktree(raw.worktree, 'worktree', problems)
   if (raw.ports !== undefined) {
@@ -291,6 +304,7 @@ export function loadConfig(root, { repoJson } = {}) {
     policy: { ...DEFAULTS.policy, ...raw.policy },
     ports: { ...DEFAULTS.ports, ...raw.ports },
     worktree: { ...DEFAULTS.worktree, ...raw.worktree, env: { ...raw.worktree?.env } },
+    sandbox: { ...DEFAULTS.sandbox, ...raw.sandbox },
     warnings,
   }
 }
