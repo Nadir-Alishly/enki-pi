@@ -71,7 +71,7 @@ export async function paneLayout(pane) {
 }
 
 export async function startAgent({ name, pane, args, timeout = 60000 }) {
-  return call(['agent', 'start', name, '--kind', 'claude', '--pane', pane, '--timeout', String(timeout), '--', ...args], { timeout: timeout + 5000 })
+  return call(['agent', 'start', name, '--kind', 'pi', '--pane', pane, '--timeout', String(timeout), '--', ...args], { timeout: timeout + 5000 })
 }
 
 /** Every live agent herdr knows, named or not. */

@@ -1,4 +1,5 @@
 // Enki's pi extension: loads in the orchestrator and in every worker.
+import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { findProjectRoot } from '../src/config.mjs'
@@ -17,6 +18,13 @@ export default function (pi: ExtensionAPI) {
   // `enki` must resolve in the bash tool, in the orchestrator and in workers alike.
   process.env.ENKI_ROOT = pluginRoot
   process.env.PATH = `${join(pluginRoot, 'bin')}${delimiter}${process.env.PATH ?? ''}`
+
+  // A browser role's Playwright server: enki wrote its config next to the task's files, pi has no per-run MCP flag.
+  const step = process.env.ENKI_STEP || process.env.ENKI_ROLE
+  const mcpFile = step && process.env.ENKI_TASK ? join(process.env.ENKI_TASK, `mcp-${step}.json`) : null
+  if (mcpFile && existsSync(mcpFile)) {
+    for (const [name, server] of Object.entries(JSON.parse(readFileSync(mcpFile, 'utf8')).mcpServers ?? {})) pi.registerMcpServer(name, { ...(server as object), exposure: 'direct' } as never)
+  }
 
   pi.on('session_start', (event, ctx) => {
     startWorkerSession({ source: event.reason ?? null })

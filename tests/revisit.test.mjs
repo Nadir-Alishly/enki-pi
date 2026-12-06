@@ -108,17 +108,16 @@ test('outside git, enki can\'t tell what changed, so it says nothing and the re-
 
 test('enki ask returns the agent\'s own reply from its transcript, its report and what\'s next, not the screen', () => {
   const project = ready()
-  const dir = join(project.base, 'home', '.claude', 'projects', '-work')
+  const dir = join(project.taskDir('demo'), 'sessions', 'coder')
   mkdirSync(dir, { recursive: true })
+  const say = (role, ...texts) => ({ type: 'message', message: { role, content: texts.map(text => ({ type: 'text', text })) } })
   const lines = [
-    { type: 'user', message: { content: 'Read the brief and follow it.' } },
-    { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Working on it.' }] } },
-    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } },
-    { type: 'assistant', message: { id: 'm2', content: [{ type: 'text', text: 'Done: cart page added.' }] } },
-    { type: 'assistant', message: { id: 'm2', content: [{ type: 'text', text: 'Report: coder-r1.md' }] } },
-    { type: 'user', isMeta: true, message: { content: 'a note from Claude Code' } },
+    say('user', 'Read the brief and follow it.'),
+    say('assistant', 'Working on it.'),
+    say('toolResult', 'ok'),
+    say('assistant', 'Done: cart page added.', 'Report: coder-r1.md'),
   ]
-  writeFileSync(join(dir, 'session-coder-demo.jsonl'), lines.map(line => `${JSON.stringify(line)}\n`).join(''))
+  writeFileSync(join(dir, '2026-12-06T10-00-00-000Z_abc.jsonl'), lines.map(line => `${JSON.stringify(line)}\n`).join(''))
   const result = project.enki(['ask', 'coder', project.brief()])
   assert.equal(result.code, 0, result.err)
   assert.match(result.out, /coder finished\. Its report: .*coder-r1\.md/)
@@ -152,7 +151,7 @@ test('QA and the tester go round the fix loop three times in the same session, n
   assert.equal(state.run.steps.qa.status, 'idle', 'QA passed and nothing is waiting on it')
   for (const step of ['qa', 'tester']) {
     assert.equal(project.herdr.calls('agent', 'start', `${step}-demo`).length, 1, `${step} started once`)
-    assert.equal(state.agents[step].session, `session-${step}-demo`)
+    assert.equal(state.agents[step].session, join(project.taskDir('demo'), 'sessions', step))
   }
   assert.equal(project.herdr.calls('agent', 'send-keys').filter(call => call.includes('ctrl+c')).length, 0, 'nobody is quit')
 })

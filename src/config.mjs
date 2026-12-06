@@ -5,7 +5,8 @@ import { dirname, join, resolve } from 'node:path'
 export const ROLES = ['scout', 'spec-writer', 'planner', 'coder', 'tester', 'qa', 'reviewer']
 export const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk']
 export const BROWSER_DRIVERS = ['playwright', 'none']
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+// pi's thinking levels. Agent and workflow files may still call the field `effort`; `thinking` is the same field under pi's name.
+export const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 export const DATABASE_MODES = ['copy', 'shared', 'none']
 /**
  * The dashboard's fallback list, for when Claude Code's own model catalog can't be read.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import extension from '../pi/extension.ts'
@@ -13,11 +13,12 @@ function load(project, extraEnv = {}) {
   const commands = {}
   const sent = []
   const notes = []
+  const mcp = []
   const keep = { ...process.env }
   Object.assign(process.env, project.env, extraEnv)
-  extension({ on() {}, registerTool: tool => (tools[tool.name] = tool), registerCommand: (name, options) => (commands[name] = options), sendUserMessage: (...args) => sent.push(args) })
+  extension({ on() {}, registerMcpServer: (...args) => mcp.push(args), registerTool: tool => (tools[tool.name] = tool), registerCommand: (name, options) => (commands[name] = options), sendUserMessage: (...args) => sent.push(args) })
   const ctx = { cwd: project.root, ui: { notify: (...args) => notes.push(args) } }
-  return { tools, commands, sent, notes, ctx, restore: () => { for (const key of Object.keys(process.env)) if (!(key in keep)) delete process.env[key]; Object.assign(process.env, keep) } }
+  return { tools, commands, sent, notes, mcp, ctx, restore: () => { for (const key of Object.keys(process.env)) if (!(key in keep)) delete process.env[key]; Object.assign(process.env, keep) } }
 }
 
 test('every skill is named like its folder, with the enki- prefix', () => {
@@ -110,4 +111,20 @@ test('the orchestrator tools do what their CLI forms do, and a worker may not us
   const { gate } = await import('../src/gate.mjs')
   const env = { ENKI_ROLE: 'coder', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
   assert.match(gate({ call: { tool: 'enki_next', input: {} }, cwd: project.root, env }), /orchestrator's/)
+})
+
+test('a browser role gets its Playwright server from the task folder, and no other role does', () => {
+  const project = makeProject()
+  project.enki(['task', 'new', 'demo'])
+  const file = join(project.taskDir('demo'), 'mcp-qa.json')
+  writeFileSync(file, JSON.stringify({ mcpServers: { playwright: { command: 'node', args: ['cli.js'], env: {} } } }))
+  const qa = load(project, project.asWorker('qa'))
+  const scout = load(project, project.asWorker('scout'))
+  try {
+    assert.deepEqual(qa.mcp, [['playwright', { command: 'node', args: ['cli.js'], env: {}, exposure: 'direct' }]])
+    assert.deepEqual(scout.mcp, [])
+  } finally {
+    scout.restore()
+    qa.restore()
+  }
 })

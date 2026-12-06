@@ -48,7 +48,7 @@ test('each pane knows its step and task', () => {
   }
 })
 
-test('workers launch with explicit models and permission mode', () => {
+test('workers launch as pi with their model, thinking level, tools and session folder', () => {
   const project = approved(makeProject())
   assert.equal(project.enki(['team', 'start']).code, 0)
   const scout = launch(project, 'scout-demo')
@@ -57,21 +57,23 @@ test('workers launch with explicit models and permission mode', () => {
   const qa = launch(project, 'qa-demo')
   const reviewer = launch(project, 'reviewer-demo')
   for (const call of [scout, coder, tester, qa, reviewer]) {
-    assert.equal(call[call.indexOf('--permission-mode') + 1], 'auto')
-    assert.equal(call[call.indexOf('--disallowedTools') + 1], 'AskUserQuestion,EnterPlanMode,ExitPlanMode')
-    assert.ok(call.includes('--append-system-prompt-file'))
-    assert.equal(call[call.indexOf('--add-dir') + 1], project.taskDir('demo'))
-    assert.equal(JSON.parse(call[call.indexOf('--settings') + 1]).permissions.allow[0], `Edit(/${project.taskDir('demo')}/**)`)
+    assert.equal(call[call.indexOf('--kind') + 1], 'pi')
+    assert.equal(call[call.indexOf('--thinking') + 1], 'high')
+    assert.ok(call.includes('--no-approve') && call.includes('--no-skills'))
+    // No enki_* tools: those are the orchestrator's. Only QA's browser adds tools.
+    assert.match(call[call.indexOf('--tools') + 1], /^read,grep,find,ls,bash,edit,write(,mcp__playwright__\*)?$/)
+    assert.match(call[call.indexOf('--append-system-prompt') + 1], /role-.*\.md$/)
   }
-  assert.equal(scout[scout.indexOf('--model') + 1], 'claude-haiku-5-5')
-  assert.equal(coder[coder.indexOf('--model') + 1], 'claude-sonnet-5-5')
+  const role = call => call[call.indexOf('--session-dir') + 1]
+  assert.equal(role(scout), join(project.taskDir('demo'), 'sessions', 'scout'))
+  assert.notEqual(role(scout), role(coder), 'each worker has a session folder of its own')
+  assert.ok(!scout.includes('--model') && !coder.includes('--model'), 'no model set: the user\'s pi default runs')
 })
 
-test('team models and permission mode come from config', () => {
-  const project = started(makeProject({ permissionMode: 'acceptEdits', steps: { scout: { model: 'custom-model' } } }))
+test('a step\'s model comes from the workflow', () => {
+  const project = started(makeProject({ steps: { scout: { model: 'custom-model' } } }))
   const scout = launch(project, 'scout-demo')
   assert.equal(scout[scout.indexOf('--model') + 1], 'custom-model')
-  assert.equal(scout[scout.indexOf('--permission-mode') + 1], 'acceptEdits')
 })
 
 test('the role file carries the QA browser notes and playbook sections', () => {
@@ -174,7 +176,7 @@ test('the planner’s questions go to the user through the orchestrator, and it 
   project.herdr.script(script => { script.report = { 'planner-demo': ['questions'] } })
   project.specApproved()
   const asked = project.enki(['ask', 'planner', project.brief()])
-  assert.match(asked.out, /planner has questions only the user can answer: .*planner-r1\.md\. Ask the user them with AskUserQuestion/)
+  assert.match(asked.out, /planner has questions only the user can answer: .*planner-r1\.md\. Ask the user them in the chat/)
   assert.match(asked.out, /enki resume planner --note "answers added to request\.md"/)
   assert.equal(project.enki(['resume', 'planner', '--note', 'answers added to request.md']).code, 0)
   const second = project.enki(['ask', 'planner', project.brief()])
@@ -473,10 +475,10 @@ test('a stalled prompt the worker did get is never resent', () => {
   const project = started(makeProject())
   project.herdr.script(script => { script.prompt = { 'scout-demo': ['stall'] } })
   // The worker's transcript has the prompt: it got it, just slowly.
-  const dir = join(project.base, 'home', '.claude', 'projects', '-work')
+  const dir = join(project.taskDir('demo'), 'sessions', 'scout')
   mkdirSync(dir, { recursive: true })
   const envelope = join(project.taskDir('demo'), 'briefs', '001-scout.prompt.md')
-  writeFileSync(join(dir, 'session-scout-demo.jsonl'), `${JSON.stringify({ type: 'user', message: { content: `Read ${envelope} and follow it.` } })}\n`)
+  writeFileSync(join(dir, '2026-12-06T10-00-00-000Z_abc.jsonl'), `${JSON.stringify({ type: 'message', message: { role: 'user', content: [{ type: 'text', text: `Read ${envelope} and follow it.` }] } })}\n`)
   const result = project.enki(['ask', 'scout', project.brief()])
   assert.equal(result.code, 6)
   assert.match(result.out, /Don't resend/)
@@ -601,23 +603,14 @@ test('a worker cannot answer prompts', () => {
 
 // Startup failures
 
-test('a trust prompt stops startup, and continues once the user agrees through the orchestrator', () => {
+test('a worker that never gets ready stops startup, and starts again once its pane is fixed', () => {
   const project = makeProject()
-  project.herdr.script(script => {
-    script.blockStart = ['scout-demo']
-    script.screen = ' ❯ No, exit\n   Yes, I trust this folder\n'
-  })
+  project.herdr.script(script => { script.blockStart = ['scout-demo'] })
   const result = project.enki(['task', 'new', 'demo'])
   assert.equal(result.code, 3)
-  assert.match(result.err, /Ask the user whether to trust/)
-  assert.equal(project.herdr.calls('agent', 'send-keys').length, 0)
+  assert.match(result.err, /did not become ready in its pane/)
 
-  assert.equal(project.enki(['answer', 'scout', 'trust']).code, 0)
-  assert.deepEqual(project.herdr.calls('agent', 'send-keys')[0].slice(3), ['down', 'enter'])
-  const answered = project.events('demo').find(event => event.type === 'agent.answered')
-  assert.equal(answered.data.by, 'user')
-
-  project.herdr.script((script, state) => { delete state.agents['scout-demo'] })
+  project.herdr.script((script, state) => { delete state.agents['scout-demo']; script.blockStart = [] })
   assert.equal(project.enki(['start', 'scout']).code, 0)
   assert.ok(project.state('demo').agents.scout)
 })
@@ -627,7 +620,7 @@ test('a worker whose hooks never report is treated as a failure', () => {
   project.herdr.script(script => { script.noHooks = true })
   const result = project.enki(['task', 'new', 'demo'])
   assert.notEqual(result.code, 0)
-  assert.match(result.err, /hooks did not report/)
+  assert.match(result.err, /extension did not report/)
 })
 
 // Rounds

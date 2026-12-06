@@ -65,7 +65,7 @@ test('a startup failure in a parallel start still stops the team start', () => {
   project.herdr.script(script => { script.blockStart = ['qa-demo'] })
   const result = project.enki(['team', 'start'])
   assert.equal(result.code, 3)
-  assert.match(result.err, /qa-demo is waiting on a prompt/)
+  assert.match(result.err, /qa-demo did not become ready in its pane/)
 })
 
 test('the tester and QA work from the spec the user approved, not the plan', () => {

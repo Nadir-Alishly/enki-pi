@@ -150,7 +150,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
       h('span', { class: 'libcard2__id' }, `${agent.id} · ${s.data.types[agent.type]?.name ?? agent.type}`),
       h('span', { class: 'libcard2__text' }, ruleOf(agent.capabilities)),
       h('ul', { class: 'libcard2__list', 'aria-label': 'Outcomes' }, agent.outcomes.map(outcome => h('li', { class: 'libcard2__out', title: outcome.description ?? '' }, outcome.id))),
-      h('span', { class: 'libcard2__text' }, `Runs on ${modelLabel(s, agent.model ?? 'claude-sonnet-5-5')} · ${EFFORT_WORDS[agent.effort ?? 'high'] ?? agent.effort}`),
+      h('span', { class: 'libcard2__text' }, `Runs on ${agent.model ? modelLabel(s, agent.model) : 'your default model'} · ${EFFORT_WORDS[agent.effort ?? 'high'] ?? agent.effort}`),
       h(
         'span',
         { class: 'libcard2__text' },

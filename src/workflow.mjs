@@ -28,7 +28,7 @@ export const APPROVALS = ['spec-approval', 'approval']
 export const SPEC_AGENT = 'spec-writer'
 
 const WORKFLOW_KEYS = new Set(['id', 'name', 'description', 'version', 'nodes', 'edges', 'layout', 'routes'])
-const NODE_KEYS = new Set(['id', 'agent', 'kind', 'handoffs', 'model', 'effort', 'skills'])
+const NODE_KEYS = new Set(['id', 'agent', 'kind', 'handoffs', 'model', 'effort', 'thinking', 'skills'])
 const EDGE_KEYS = new Set(['from', 'on', 'to', 'max'])
 
 export class WorkflowError extends Error {
@@ -130,9 +130,9 @@ export function workflowProblems(workflow, roles) {
       if (isFixed(node) && node.handoffs !== undefined) problems.push(`${label}: ${node.kind} has no handoffs`)
     } else if (typeof node.agent !== 'string' || !roles.has(node.agent)) problems.push(`${label}.agent: no agent "${node.agent}"`)
     if (node.handoffs !== undefined && !(Number.isInteger(node.handoffs) && node.handoffs >= 0)) problems.push(`${label}.handoffs: a whole number, 0 or more`)
-    if ((node.model !== undefined || node.effort !== undefined) && node.kind) problems.push(`${label}: only an agent step has a model and effort`)
+    if ((node.model !== undefined || node.effort !== undefined || node.thinking !== undefined) && node.kind) problems.push(`${label}: only an agent step has a model and effort`)
     if (node.model !== undefined && !(typeof node.model === 'string' && node.model.trim())) problems.push(`${label}.model: a model name`)
-    if (node.effort !== undefined && !EFFORTS.includes(node.effort)) problems.push(`${label}.effort: one of ${EFFORTS.join(', ')}`)
+    for (const key of ['effort', 'thinking']) if (node[key] !== undefined && !EFFORTS.includes(node[key])) problems.push(`${label}.${key}: one of ${EFFORTS.join(', ')}`)
     if (node.skills !== undefined && (node.kind || !(Array.isArray(node.skills) && node.skills.every(name => typeof name === 'string' && SKILL_NAME.test(name))))) problems.push(`${label}.skills: ${node.kind ? 'only an agent step has skills' : 'a list of skill names, like "design:ux-copy"'}`)
     if (typeof node.id === 'string') nodes.set(node.id, node)
   }

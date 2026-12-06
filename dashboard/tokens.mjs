@@ -3,7 +3,22 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { isLong, usageOf } from './pricing.mjs'
-import { transcriptPath } from '../src/transcript.mjs'
+import { existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+// shortcut: still Claude Code's transcripts (a folder per working directory, one file per session id). Slice 6 reads pi's session files and drops this.
+const projectsDir = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
+
+function transcriptPath(session) {
+  const base = projectsDir()
+  if (!session || !existsSync(base)) return null
+  for (const dir of readdirSync(base)) {
+    const path = join(base, dir, `${session}.jsonl`)
+    if (existsSync(path)) return path
+  }
+  return null
+}
 
 const SUMS = 'model, speed, long, sum(fresh) AS fresh, sum(write5m) AS write5m, sum(write1h) AS write1h, sum(read) AS read, sum(output) AS output'
 

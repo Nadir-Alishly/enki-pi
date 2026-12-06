@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fakePlaywrightInstall, makeProject } from './helpers/harness.mjs'
@@ -21,13 +21,12 @@ test('Playwright is the default, and QA gets only its browser', () => {
   const { project, result } = teamUp()
   assert.equal(result.code, 0, result.err)
   const qa = launch(project, 'qa-demo')
-  const config = qa[qa.indexOf('--mcp-config') + 1]
-  assert.equal(config, join(project.taskDir('demo'), 'mcp-qa.json'))
-  assert.ok(qa.includes('--strict-mcp-config'))
-  assert.ok(!qa.includes('--chrome'))
-  assert.ok(JSON.parse(qa[qa.indexOf('--settings') + 1]).permissions.allow.includes('mcp__playwright'))
+  // The worker's extension registers the server from this file; the allowlist is what lets the model call its tools.
+  assert.ok(existsSync(join(project.taskDir('demo'), 'mcp-qa.json')))
+  assert.match(qa[qa.indexOf('--tools') + 1], /mcp__playwright__\*/)
   for (const role of ['scout', 'coder', 'tester', 'reviewer']) {
-    assert.ok(!launch(project, `${role}-demo`).includes('--mcp-config'), role)
+    assert.doesNotMatch(launch(project, `${role}-demo`)[launch(project, `${role}-demo`).indexOf('--tools') + 1], /mcp__/, role)
+    assert.ok(!existsSync(join(project.taskDir('demo'), `mcp-${role}.json`)), role)
   }
 })
 

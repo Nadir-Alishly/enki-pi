@@ -1,70 +1,57 @@
-// Claude Code's own transcripts: one JSONL file per session, in a folder per working directory.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+// pi's own session files: JSONL, one entry per line, in the folder given with --session-dir.
+// A worker's `session` is that folder; its transcript is the newest .jsonl in it (pi names files <time>_<id>.jsonl).
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const projectsDir = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
-
-/** Where a session's transcript is, or null. */
-export function transcriptPath(session) {
-  const base = projectsDir()
-  if (!session || !existsSync(base)) return null
-  for (const dir of readdirSync(base)) {
-    const path = join(base, dir, `${session}.jsonl`)
-    if (existsSync(path)) return path
-  }
-  return null
+/** The transcript in a session folder, or null while pi has not written one. */
+export function transcriptPath(dir) {
+  if (!dir || !existsSync(dir)) return null
+  const files = readdirSync(dir, { recursive: true })
+    .filter(name => String(name).endsWith('.jsonl'))
+    .map(name => join(dir, String(name)))
+  files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+  return files[0] ?? null
 }
 
-// Claude Code's own notes to the model (isMeta) aren't prompts.
-const isPrompt = entry =>
-  entry.type === 'user' &&
-  !entry.isMeta &&
-  (typeof entry.message?.content === 'string' || (Array.isArray(entry.message?.content) && entry.message.content.some(block => block.type === 'text')))
+const entries = path =>
+  readFileSync(path, 'utf8')
+    .split('\n')
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line)]
+      } catch {
+        return []
+      }
+    })
 
-/**
- * The text of a session's reply to its latest prompt, or null when it has none yet. A message's
- * blocks are written one line each, under the same id: its text blocks are joined.
- */
-export function lastReply(session) {
-  const path = transcriptPath(session)
+const messageOf = entry => (entry.type === 'message' ? entry.message : null)
+const textOf = content => (typeof content === 'string' ? [content] : Array.isArray(content) ? content.filter(block => block.type === 'text' && block.text?.trim()).map(block => block.text) : [])
+
+// A user message that carries text is a prompt: tool results have their own role.
+const isPrompt = message => message?.role === 'user' && textOf(message.content).length > 0
+
+/** The text of a session's reply to its latest prompt: the last assistant message that said something. Null when it has none yet. */
+export function lastReply(dir) {
+  const path = transcriptPath(dir)
   if (!path) return null
-  let id = null
-  let parts = []
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    let entry
-    try {
-      entry = JSON.parse(line)
-    } catch {
-      continue
+  let reply = null
+  for (const entry of entries(path)) {
+    const message = messageOf(entry)
+    if (isPrompt(message)) reply = null
+    else if (message?.role === 'assistant') {
+      const texts = textOf(message.content).map(text => text.trim())
+      if (texts.length > 0) reply = texts.join('\n\n')
     }
-    if (isPrompt(entry)) {
-      id = null
-      parts = []
-      continue
-    }
-    const content = entry.type === 'assistant' ? entry.message?.content : null
-    const texts = Array.isArray(content) ? content.filter(block => block.type === 'text' && block.text?.trim()).map(block => block.text.trim()) : []
-    if (texts.length === 0) continue
-    if (entry.message.id !== id) {
-      id = entry.message.id
-      parts = []
-    }
-    parts.push(...texts)
   }
-  return parts.length ? parts.join('\n\n') : null
+  return reply
 }
 
 /** Whether any prompt in a session's transcript contains this text. No transcript means no prompt yet. */
-export function hasPrompt(session, text) {
-  const path = transcriptPath(session)
+export function hasPrompt(dir, text) {
+  const path = transcriptPath(dir)
   if (!path) return false
-  return readFileSync(path, 'utf8').split('\n').some(line => {
-    if (!line.includes(text)) return false
-    try {
-      return isPrompt(JSON.parse(line))
-    } catch {
-      return false
-    }
+  return entries(path).some(entry => {
+    const message = messageOf(entry)
+    return isPrompt(message) && textOf(message.content).some(part => part.includes(text))
   })
 }

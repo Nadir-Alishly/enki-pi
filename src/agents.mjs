@@ -20,7 +20,7 @@ export const RESERVED_IDS = new Set(['orchestrator', 'start', 'spec-approval', '
 export const ROLE_ID = /^[a-z][a-z0-9-]{0,30}$/
 const OUTCOME_ID = /^[a-z][a-z0-9-]{0,30}$/
 // color and pattern came from before types: still read, never used.
-const ROLE_KEYS = new Set(['id', 'name', 'type', 'color', 'pattern', 'capabilities', 'outcomes', 'model', 'effort', 'timeout', 'skills'])
+const ROLE_KEYS = new Set(['id', 'name', 'type', 'color', 'pattern', 'capabilities', 'outcomes', 'model', 'effort', 'thinking', 'timeout', 'skills'])
 const CAPABILITY_KEYS = new Set(['write', 'blind', 'browser', 'server', 'specs', 'plans'])
 const FLAGS = ['blind', 'browser', 'server', 'specs', 'plans']
 
@@ -102,7 +102,7 @@ export function roleProblems(raw) {
     })
   }
   if (raw.model !== undefined && !(typeof raw.model === 'string' && raw.model.trim())) problems.push('model: a model name')
-  if (raw.effort !== undefined && !EFFORTS.includes(raw.effort)) problems.push(`effort: one of ${EFFORTS.join(', ')}`)
+  for (const key of ['effort', 'thinking']) if (raw[key] !== undefined && !EFFORTS.includes(raw[key])) problems.push(`${key}: one of ${EFFORTS.join(', ')}`)
   if (raw.timeout !== undefined && !(Number.isInteger(raw.timeout) && raw.timeout > 0)) problems.push('timeout: milliseconds, more than 0')
   if (raw.skills !== undefined && !(Array.isArray(raw.skills) && raw.skills.every(name => typeof name === 'string' && SKILL_NAME.test(name)))) problems.push('skills: a list of skill names, like "design:ux-copy"')
   return problems
@@ -240,10 +240,10 @@ export function teamEntry(role, { intake = false, node = null } = {}) {
     capabilities: role.capabilities,
     outcomes: role.outcomes.map(outcome => ({ id: outcome.id, description: outcome.description ?? '' })),
     model: role.model ?? null,
-    effort: role.effort ?? null,
+    effort: role.thinking ?? role.effort ?? null,
     // The workflow's own choices for this step: its model and effort win, its skills add to the agent's.
     ...(node?.model ? { stepModel: node.model } : {}),
-    ...(node?.effort ? { stepEffort: node.effort } : {}),
+    ...(node?.thinking || node?.effort ? { stepEffort: node.thinking ?? node.effort } : {}),
     ...(node?.skills?.length ? { stepSkills: node.skills } : {}),
     timeout: role.timeout ?? null,
     skills: role.skills ?? [],

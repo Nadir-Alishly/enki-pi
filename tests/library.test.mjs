@@ -72,11 +72,11 @@ test('a custom team runs a task end to end, and its own step reports its own out
   project.approve('# Plan\n\nTests: none\n\n1. [Coder] Do it\n2. [Docs] Check the docs\n3. [Orchestrator] Report\n')
   assert.equal(project.state('demo').workflowProblems, null)
   assert.equal(project.enki(['team', 'start']).code, 0)
-  // The workflow's own model for the docs step wins over the role's; the coder keeps its role's.
+  // The workflow's own model for the docs step is passed on; the coder has none and gets pi's default.
   const launch = name => project.herdr.calls('agent', 'start', name)[0]
   const flag = (call, name) => call[call.indexOf(name) + 1]
-  assert.deepEqual([flag(launch('docs-demo'), '--model'), flag(launch('docs-demo'), '--effort')], ['claude-haiku-5-5', 'low'])
-  assert.equal(flag(launch('coder-demo'), '--model'), 'claude-sonnet-5-5')
+  assert.deepEqual([flag(launch('docs-demo'), '--model'), flag(launch('docs-demo'), '--thinking')], ['claude-haiku-5-5', 'low'])
+  assert.ok(!launch('coder-demo').includes('--model'), 'the role sets none: the user\'s pi default runs')
   project.herdr.script(script => { script.report = { 'docs-demo': ['unclear', 'clear'] } })
   project.runWorkflow('demo')
   const { run } = project.state('demo')

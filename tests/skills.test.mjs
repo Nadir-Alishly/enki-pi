@@ -10,16 +10,17 @@ function skill(dir, name, body = `Body of ${name}.`, description = `About ${name
   writeFileSync(join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`)
 }
 
-/** A stand-in for `claude plugin list --json`. */
-function fakeClaude(project, plugins) {
-  const path = join(project.base, 'fake-claude.mjs')
-  writeFileSync(path, `#!/usr/bin/env node\nconsole.log(${JSON.stringify(JSON.stringify(plugins))})\n`)
+/** A stand-in for `pi list`: [source, folder] pairs, in the format pi prints. */
+function fakePi(project, packages) {
+  const path = join(project.base, 'fake-pi.mjs')
+  const text = `User packages:\n${packages.map(([source, root]) => `  ${source}\n    ${root}\n`).join('')}`
+  writeFileSync(path, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(text)})\n`)
   chmodSync(path, 0o755)
-  return { ENKI_CLAUDE_BIN: path }
+  return { ENKI_PI_BIN: path }
 }
 
-const personal = project => join(project.env.HOME, '.claude/skills')
-const projectSkills = project => join(project.root, '.claude/skills')
+const personal = project => join(project.env.HOME, '.pi/agent/skills')
+const projectSkills = project => join(project.root, '.pi/skills')
 /** The coder's step gets these skills, through the project's own workflow. */
 const team = (coder, extra = {}) => ({ steps: { coder: { skills: coder }, ...extra } })
 const launch = (project, name) => project.herdr.calls('agent', 'start', name)[0]
@@ -39,7 +40,7 @@ function started(config, setup, env = {}) {
 test('every worker starts with no skills, and the flag is there with or without a list', () => {
   const project = started(team(['tidy']), p => skill(personal(p), 'tidy'))
   for (const name of ['scout', 'coder', 'tester', 'qa', 'reviewer']) {
-    assert.ok(launch(project, `${name}-demo`).includes('--disable-slash-commands'), name)
+    assert.ok(launch(project, `${name}-demo`).includes('--no-skills'), name)
   }
 })
 
@@ -63,17 +64,9 @@ test('frontmatter stays out, and variables are filled in', () => {
   assert.ok(text.includes(`Run ${join(personal(project), 'tidy')}/go.sh in ${project.root}. Args: .`))
 })
 
-test('the skill folder is readable, so supporting files work', () => {
-  const project = started(team(['tidy']), p => skill(personal(p), 'tidy'))
-  const args = launch(project, 'coder-demo')
-  assert.ok(args.some((arg, index) => arg === '--add-dir' && args[index + 1] === join(personal(project), 'tidy')))
-  const other = launch(project, 'tester-demo')
-  assert.equal(other.filter(arg => arg === '--add-dir').length, 1)
-})
-
 test('project skills are found from the repo up to the project root', () => {
   const project = started(team(['near', 'far']), p => {
-    skill(join(p.root, 'web/.claude/skills'), 'near')
+    skill(join(p.root, 'web/.pi/skills'), 'near')
     skill(projectSkills(p), 'far')
   })
   assert.match(role(project, 'coder'), /Body of near/)
@@ -89,33 +82,27 @@ test('a personal skill wins over a project skill of the same name', () => {
   assert.doesNotMatch(role(project, 'coder'), /From project/)
 })
 
-test('plugin skills load by prefix, from where the plugin really reads', () => {
+test('package skills load by the package\'s name, from where pi installed it', () => {
   const project = makeProject(team(['design:copy', 'solo:solo']))
-  const folder = join(project.base, 'plugin-src')
-  const single = join(project.base, 'solo-plugin')
+  const folder = join(project.base, 'design')
+  const single = join(project.base, 'solo')
   mkdirSync(single)
-  skill(join(folder, 'skills'), 'copy', 'Plugin copy skill, root is ${CLAUDE_PLUGIN_ROOT}.')
-  writeFileSync(join(single, 'SKILL.md'), '---\nname: solo\n---\nA one-skill plugin.\n')
-  const env = fakeClaude(project, [
-    { id: 'design@market', enabled: true, installPath: '/stale/cache', readFromFolder: folder },
-    { id: 'solo@market', enabled: true, installPath: single },
-    { id: 'off@market', enabled: false, installPath: '/nope' },
-  ])
+  skill(join(folder, 'skills'), 'copy', 'Package copy skill, root is ${CLAUDE_PLUGIN_ROOT}.')
+  writeFileSync(join(single, 'SKILL.md'), '---\nname: solo\n---\nA one-skill package.\n')
+  const env = fakePi(project, [['npm:design@1.2.0', folder], ['git:github.com/me/solo', single]])
   assert.equal(project.enki(['task', 'new', 'demo'], env).code, 0)
   project.approve()
   assert.equal(project.enki(['team', 'start'], env).code, 0)
-  assert.ok(role(project, 'coder').includes(`Plugin copy skill, root is ${folder}.`))
-  assert.match(role(project, 'coder'), /A one-skill plugin/)
+  assert.ok(role(project, 'coder').includes(`Package copy skill, root is ${folder}.`))
+  assert.match(role(project, 'coder'), /A one-skill package/)
 })
 
-test('a plugin\'s nested skills, listed in its plugin.json, are found and load', () => {
+test('a package\'s nested skills, listed under pi.skills in its package.json, are found and load', () => {
   const project = makeProject(team(['matt:grilling']))
-  const folder = join(project.base, 'matt-src')
+  const folder = join(project.base, 'matt')
   skill(join(folder, 'skills', 'productivity'), 'grilling', 'Grill the user.')
-  mkdirSync(join(folder, '.claude-plugin'))
-  writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'matt', skills: ['./skills/productivity/grilling'] }))
-  // A built-in plugin has no folder: it's passed over.
-  const env = fakeClaude(project, [{ id: 'telemetry@builtin', enabled: true }, { id: 'matt@market', enabled: true, installPath: folder }])
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'matt', pi: { skills: ['./skills/productivity/grilling'] } }))
+  const env = fakePi(project, [['git:github.com/me/matt', folder]])
   assert.match(project.enki(['skills', '--available'], env).out, /matt:grilling/)
   assert.equal(project.enki(['task', 'new', 'demo'], env).code, 0)
   project.approve()
@@ -123,17 +110,10 @@ test('a plugin\'s nested skills, listed in its plugin.json, are found and load',
   assert.match(role(project, 'coder'), /Grill the user/)
 })
 
-test('a disabled plugin\'s skill is not found', () => {
+test('a skill of a package that is not installed is not found', () => {
   const project = makeProject(team(['off:thing']))
-  const folder = join(project.base, 'off-src')
-  skill(join(folder, 'skills'), 'thing')
-  const env = fakeClaude(project, [{ id: 'off@market', enabled: false, installPath: folder }])
+  const env = fakePi(project, [])
   assert.match(project.enki(['task', 'new', 'demo'], env).err, /wasn't found/)
-})
-
-test('synced skills load through their prefix', () => {
-  const project = started(team(['anthropic-skills:pdf']), p => skill(join(personal(p), 'synced/account1'), 'pdf', 'Synced PDF skill.'))
-  assert.match(role(project, 'coder'), /Synced PDF skill/)
 })
 
 test('a missing skill stops the task before any tab opens, and names the role', () => {
@@ -172,7 +152,7 @@ test('skills sit alongside model settings', () => {
   const project = started({ steps: { coder: { model: 'custom' } } })
   const args = launch(project, 'coder-demo')
   assert.equal(args[args.indexOf('--model') + 1], 'custom')
-  assert.equal(args[args.indexOf('--effort') + 1], 'high')
+  assert.equal(args[args.indexOf('--thinking') + 1], 'high')
 })
 
 test('enki skills shows each role, with size and warnings', () => {
@@ -190,15 +170,12 @@ test('enki skills --available lists personal, project and plugin skills', () => 
   const project = makeProject()
   skill(personal(project), 'mine', 'x', 'A personal one')
   skill(projectSkills(project), 'ours')
-  skill(join(personal(project), 'synced/account1'), 'pdf')
-  writeFileSync(join(personal(project), 'synced/.bucket-account1'), 'bookkeeping')
   const folder = join(project.base, 'plugin-src')
   skill(join(folder, 'skills'), 'copy')
-  const result = project.enki(['skills', '--available'], fakeClaude(project, [{ id: 'design@m', enabled: true, installPath: folder }]))
+  const result = project.enki(['skills', '--available'], fakePi(project, [['npm:design', folder]]))
   assert.match(result.out, /^mine {2}A personal one$/m)
   assert.match(result.out, /^ours /m)
   assert.match(result.out, /^design:copy /m)
-  assert.match(result.out, /^anthropic-skills:pdf /m)
 })
 
 test('enki validate catches a bad skill name', () => {

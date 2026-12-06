@@ -33,7 +33,7 @@ Repeat until the plan waits for approval. On the way, the spec waits for approva
 
 The spec writer asks about what to build, before the spec is approved. The planner asks about how, after it. When either reports `questions`, its report holds questions only the user can answer.
 
-1. Ask the user with `AskUserQuestion`, in batches of 1 to 4, as the step wrote them: its options, with its recommendation first.
+1. Ask the user in the chat, in batches of 1 to 4, as the step wrote them: its options, with its recommendation first.
 2. Add the questions and the user's answers to `request.md`, under `## Answers`, in their words.
 3. Run `enki resume <step> --note "answers added to request.md"`, then brief and ask it again when `enki next` says it's ready.
 

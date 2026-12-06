@@ -62,7 +62,7 @@ function projectWorkflow(root, config, id = config.workflow ?? DEFAULT_WORKFLOW)
 const agentSteps = team => Object.keys(team)
 
 function requireHerdr() {
-  if (!herdr.inHerdr()) throw new EnkiError('Not running inside herdr. Enki needs a herdr pane: start herdr, then run Claude there.')
+  if (!herdr.inHerdr()) throw new EnkiError('Not running inside herdr. Enki needs a herdr pane: start herdr, then run pi there.')
 }
 
 export function ensureProjectId(root, config) {
@@ -226,44 +226,43 @@ function resolveTeamSkills(root, team, repos) {
   return Object.fromEntries(Object.entries(team).map(([step, entry]) => [step, resolveSkillNames(root, repos, stepSkillNames(entry), step)]))
 }
 
-/** A step's model and effort: the workflow's for that step, else the project's settings for its role, else the role's own. */
+/** A step's model and thinking level: the workflow's for that step, else the project's settings for its role, else the role's own. Unset means the user's pi default. */
 function stepSettings(state, config, step) {
   const entry = teamOf(state)[step]
-  return { model: entry.stepModel ?? entry.model ?? 'claude-sonnet-5-5', effort: entry.stepEffort ?? entry.effort ?? 'high', role: entry.role }
+  return { model: entry.stepModel ?? entry.model ?? null, thinking: entry.stepEffort ?? entry.effort ?? null, role: entry.role }
 }
 
+/** Where a worker's pi session files go: a folder of its own, so its transcript is found without asking herdr. */
+export const sessionDir = (taskDir, role) => join(taskDir, 'sessions', role)
+
+// Every built-in tool: what a role may do with them is the policy's call. Naming them also keeps the orchestrator's enki_* tools from a worker.
+const WORKER_TOOLS = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write']
+
+/** The pi command line for a worker (after `pi`), as herdr starts it in a pane. */
 function workerArgs(state, config, role) {
-  const { model, effort } = stepSettings(state, config, role)
+  const { model, thinking } = stepSettings(state, config, role)
   // The agent's own skills, then the ones the workflow adds for this step.
   const skills = resolveSkillNames(state.projectRoot, state.repos, stepSkillNames(teamOf(state)[role]), role)
-  const args = [
-    '--model', model,
-    '--effort', effort,
-    '--permission-mode', config.permissionMode,
-    // No skills by default: the agent sees only what its role lists, loaded into its role file.
-    '--disable-slash-commands',
-    '--append-system-prompt-file', writeRoleFile(state, config, role, skills),
-    '--add-dir', state.taskDir,
-    ...skills.flatMap(skill => ['--add-dir', skill.dir]),
-    // Dialogs would stop a worker with nobody watching its pane. Questions go in its reply.
-    '--disallowedTools', 'AskUserQuestion,EnterPlanMode,ExitPlanMode',
-    // Reports shouldn't need a prompt each time. The policy hook still limits which files.
-    '--settings', JSON.stringify({ permissions: { allow: [`Edit(/${state.taskDir}/**)`] } }),
-  ]
   // Only a step whose role has the browser capability gets one.
-  const browser = Boolean(stepCapabilities(state, role)?.browser)
-  if (browser && usesPlaywright(state, config)) {
-    const path = join(state.taskDir, `mcp-${role}.json`)
+  const browser = Boolean(stepCapabilities(state, role)?.browser) && usesPlaywright(state, config)
+  if (browser) {
     const origins = state.repos.filter(repo => repo.url).map(repo => new URL(repo.url).origin)
-    writeJsonAtomic(path, mcpConfig({ config, origins, outputDir: join(state.taskDir, `${role}-evidence`), secrets: writeBrowserSecrets(config.id) }))
-    // Only the browser: QA has no use for the user's other MCP servers.
-    args.push('--mcp-config', path, '--strict-mcp-config')
-    const settings = args.indexOf('--settings') + 1
-    const parsed = JSON.parse(args[settings])
-    parsed.permissions.allow.push('mcp__playwright')
-    args[settings] = JSON.stringify(parsed)
+    // The worker's extension registers this server: a pi session has no per-run MCP config flag.
+    writeJsonAtomic(join(state.taskDir, `mcp-${role}.json`), mcpConfig({ config, origins, outputDir: join(state.taskDir, `${role}-evidence`), secrets: writeBrowserSecrets(config.id) }))
   }
-  if (process.env.ENKI_DEV_PLUGIN_DIR) args.push('--plugin-dir', process.env.ENKI_DEV_PLUGIN_DIR)
+  const args = [
+    '--session-dir', sessionDir(state.taskDir, role),
+    '--append-system-prompt', writeRoleFile(state, config, role, skills),
+    // No skills by default: the agent sees only what its role lists, loaded into its role file.
+    '--no-skills',
+    // Project-local .pi/ files must not put a trust prompt in front of a worker nobody watches.
+    '--no-approve',
+    '--tools', [...WORKER_TOOLS, ...(browser ? ['mcp__playwright__*'] : [])].join(','),
+  ]
+  if (model) args.push('--model', model)
+  if (thinking) args.push('--thinking', thinking)
+  // Installed at user scope the extension loads by itself; a working copy is named like this instead.
+  if (process.env.ENKI_DEV_PLUGIN_DIR) args.push('-e', join(process.env.ENKI_DEV_PLUGIN_DIR, 'pi/extension.ts'))
   return args
 }
 
@@ -298,21 +297,18 @@ export async function startRole(taskDir, role) {
       await herdr.startAgent({ name, pane, args: workerArgs(state, config, role) })
     } catch (error) {
       if (error instanceof HerdrError && error.code === 'agent_not_ready') {
-        throw new EnkiError(
-          `${name} is waiting on a prompt during startup, probably a folder trust prompt. Ask the user whether to trust this folder. If they agree, run: enki answer ${role} trust, then: enki start ${role}`,
-          EXIT.blocked,
-        )
+        throw new EnkiError(`${name} did not become ready in its pane. Look at pane ${pane}: pi may have stopped on a login or a startup error. Then run: enki start ${role}`, EXIT.blocked)
       }
       throw error
     }
   }
   if (!(await waitForHookReady(taskDir, role, since))) {
     throw new EnkiError(
-      `${name} started, but the enki hooks did not report from it, so its rules would not be enforced. Install enki at user scope (claude plugin install enki@enki-plugins --scope user), then run: enki start ${role}`,
+      `${name} started, but the enki extension did not report from it, so its rules would not be enforced. Install enki in pi (pi install git:github.com/Nadir-Alishly/enki), then run: enki start ${role}`,
     )
   }
-  // The Claude session behind the agent: its transcript is where its token use is recorded.
-  const session = (await herdr.getAgent(name).catch(() => null))?.agent_session?.value ?? null
+  // The worker's session folder: its transcript is in there, where its replies and token use are read.
+  const session = sessionDir(taskDir, role)
   updateState(taskDir, current => {
     current.agents[role] = { name, pane, session, startedAt: new Date().toISOString() }
   })
@@ -466,9 +462,8 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   takePendingRequest(projectId, taskDir)
   writeRules(state, config)
   recordEvent(taskDir, 'task.created', { slug, repos: repos.map(repo => repo.name), worktrees: worktrees.map(tree => ({ path: tree.path, branch: tree.branch, base: tree.base, continued: Boolean(tree.continued) })), continues: state.continues, ports, memory: memoryNotes })
-  // The orchestrator's own Claude session, so the dashboard can count its tokens too.
-  const orchestrator = state.orchestratorPane && (await herdr.listAgents().catch(() => [])).find(agent => agent.pane_id === state.orchestratorPane)
-  if (orchestrator?.agent_session?.value) recordEvent(taskDir, 'orchestrator.session', { session: orchestrator.agent_session.value })
+  // The orchestrator's own pi session (its bash tool exposes it), so the dashboard can count its tokens too.
+  if (process.env.PI_SESSION_ID) recordEvent(taskDir, 'orchestrator.session', { session: process.env.PI_SESSION_ID, file: process.env.PI_SESSION_FILE ?? null })
   ensureDashboard({ wait: false }).catch(() => {})
 
   const grid = await buildPanes(state, agentSteps(state.team))
@@ -912,7 +907,7 @@ function routingText(task, id, outcome, result) {
     } else if (readWorkflowSnapshot(task.taskDir).nodes.find(node => node.id === id)?.kind === 'verify') {
       lines.push(`The tests failed, and this workflow sends failing tests nowhere, so the run waits. You can't fix code. If every failure already failed at the baseline: enki resume ${id} --note "known failures", then enki verify ${id} --known-failures. Otherwise tell the user what failed and let them decide: enki outcome ${id} pass --by user to go on anyway, or stop the task.`)
     } else if (teamOf(task)[id]?.capabilities.plans || teamOf(task)[id]?.capabilities.specs) {
-      lines.push(`${id} has questions only the user can answer: ${join(task.taskDir, task.run.steps[id].report ?? '')}. Ask the user them with AskUserQuestion, as written. Add their answers to request.md in their own words, then: enki resume ${id} --note "answers added to request.md". Don't answer for them.`)
+      lines.push(`${id} has questions only the user can answer: ${join(task.taskDir, task.run.steps[id].report ?? '')}. Ask the user them in the chat, as written. Add their answers to request.md in their own words, then: enki resume ${id} --note "answers added to request.md". Don't answer for them.`)
     } else {
       lines.push(`Read its report, deal with what it needs, then send it back to work: enki resume ${id} --note "<what you did>". If it needs a decision only the user can make, ask them, then: enki outcome ${id} <outcome> --by user.`)
     }

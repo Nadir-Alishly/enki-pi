@@ -1,7 +1,9 @@
 // The `enki` command. Output is short on purpose: it lands in the orchestrator's context.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pluginRoot } from './paths.mjs'
+import { installedPackages } from './skills.mjs'
 import { parseArgs } from 'node:util'
 import { ConfigError, DEFAULTS, findProjectRoot, ROLES } from './config.mjs'
 import { loadProjectConfig, loadTaskConfig, migrate, MemoryError, readMainMemory, syncMemory } from './memory.mjs'
@@ -22,7 +24,7 @@ import { phasesOf, readWorkflowSnapshot, upgradeWorkflow, workflowProblems } fro
 import { readState, resolveTask } from './state.mjs'
 import { loadSecrets, removeSecret, setSecret } from './secrets.mjs'
 
-const USAGE = `enki: orchestration for Claude Code on herdr
+const USAGE = `enki: orchestration for pi on herdr
 
 Setup     enki doctor | enki init | enki validate | enki skills [--available]
 Task      enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|branch>]
@@ -132,9 +134,12 @@ async function doctor() {
   add(major >= 22, `Node ${process.versions.node}`, major >= 22 ? '' : 'Node 22 or newer is required')
   const herdrVersion = await herdr.version().catch(() => null)
   add(Boolean(herdrVersion), herdrVersion ?? 'herdr', herdrVersion ? '' : 'not found: install it from https://herdr.dev')
-  add(herdr.inHerdr(), 'Running inside herdr', herdr.inHerdr() ? '' : 'start herdr, then run Claude in a pane')
-  const claude = versionOf('claude')
-  add(Boolean(claude), claude ?? 'claude', claude ? '' : 'not found on PATH')
+  add(herdr.inHerdr(), 'Running inside herdr', herdr.inHerdr() ? '' : 'start herdr, then run pi in a pane')
+  const pi = versionOf(process.env.ENKI_PI_BIN || 'pi')
+  add(Boolean(pi), pi ? `pi ${pi}` : 'pi', pi ? '' : 'not found on PATH: install it from https://pi.dev')
+  // Workers load the extension from the installed package (or from ENKI_DEV_PLUGIN_DIR when working on enki itself).
+  const loaded = process.env.ENKI_DEV_PLUGIN_DIR || installedPackages().some(item => resolve(item.root) === pluginRoot)
+  add(Boolean(loaded), 'Enki installed in pi', loaded ? '' : 'run: pi install git:github.com/Nadir-Alishly/enki, so workers load the extension')
   const root = process.env.ENKI_PROJECT || findProjectRoot()
   if (!root) add(false, 'Project config', 'no .enki/config.json: run /enki-init')
   else {

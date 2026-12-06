@@ -18,7 +18,6 @@
       "description": "Couldn't explore: the reason is in the report"
     }
   ],
-  "model": "claude-haiku-5-5",
   "effort": "high",
   "timeout": 900000
 }

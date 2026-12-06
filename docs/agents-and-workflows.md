@@ -17,7 +17,7 @@ An **agent** is what a workflow step runs. A **workflow** wires agents together 
     { "id": "clear", "description": "The docs say what the change does" },
     { "id": "unclear", "description": "Something needs explaining: listed in the report" }
   ],
-  "model": "claude-sonnet-5-5", "effort": "high", "skills": ["design:ux-copy"]
+  "model": "anthropic/claude-sonnet-5-5", "thinking": "high", "skills": ["design:ux-copy"]
 }
 ```
 

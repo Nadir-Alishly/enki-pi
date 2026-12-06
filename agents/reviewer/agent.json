@@ -18,7 +18,6 @@
       "description": "Findings that need a fix: listed in the report"
     }
   ],
-  "model": "claude-sonnet-5-5",
   "effort": "high",
   "timeout": 900000
 }

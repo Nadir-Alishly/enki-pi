@@ -40,7 +40,7 @@ export function readLibrary(project) {
       outcomes: role.outcomes,
       skills: role.skills ?? [],
       // What a step of this role runs on here unless its workflow says otherwise.
-      model: role.model ?? 'claude-sonnet-5-5',
+      model: role.model ?? null,
       effort: role.effort ?? 'high',
       instructions: roleInstructions(role).slice(0, 4000),
     })),
