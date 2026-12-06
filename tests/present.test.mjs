@@ -83,10 +83,10 @@ test('the pager scrolls and hands over on Enter', () => {
   let result
   const view = pager('Spec', text)({ terminal: { rows: 14 }, requestRender() {} }, null, null, value => (result = value))
   assert.match(view.render(80)[2], /line 0/)
-  view.handleInput('\x1b[6~')
-  assert.match(view.render(80)[2], /line 10/)
+  view.handleInput(' ')
+  assert.match(view.render(80)[2], /line 6/)
   view.handleInput('\x1b[A')
-  assert.match(view.render(80)[2], /line 9/)
+  assert.match(view.render(80)[2], /line 5/)
   view.handleInput('\r')
   assert.equal(result, true)
 })

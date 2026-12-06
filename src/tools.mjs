@@ -25,7 +25,7 @@ export function handoff({ cwd, action, step, note, outcome, by }) {
   return task.overrideOutcome({ root, step, outcome, by, note: note ?? null })
 }
 
-export const presentTool = ({ cwd, kind, ui, hasUI, mode }) => present({ root: rootOf(cwd), kind, ui, hasUI, mode })
+export const presentTool = ({ cwd, kind, ui, hasUI, mode, kit }) => present({ root: rootOf(cwd), kind, ui, hasUI, mode, kit })
 
 export const TOOLS = [
   {
