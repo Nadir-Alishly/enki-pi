@@ -16,7 +16,7 @@ const LOCK_RETRY_MS = 25
 
 // Not ~/.enki: that is the Claude Code plugin's, and the two would share a registry, database and sockets.
 export const enkiHome = () => process.env.ENKI_HOME || join(homedir(), '.enki-pi')
-export const tasksDir = root => join(root, '.enki', 'tasks')
+export const tasksDir = root => join(root, '.enki-pi', 'tasks')
 export const statePath = taskDir => join(taskDir, 'state.json')
 
 export function writeJsonAtomic(path, value) {

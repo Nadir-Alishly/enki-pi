@@ -43,7 +43,7 @@ function gitProject(config = {}, { branch = 'feature', commit = true } = {}) {
   return { ...project, web, enki, gitIn: (...args) => git(web, ...args) }
 }
 
-const worktreeOf = (project, slug = 'demo') => join(project.root, '.enki/worktrees', slug, 'web')
+const worktreeOf = (project, slug = 'demo') => join(project.root, '.enki-pi/worktrees', slug, 'web')
 
 function started(config, options) {
   const project = gitProject(config, options)
@@ -67,7 +67,7 @@ function refusedCleanly(project, pattern) {
   const result = project.enki(['task', 'new', 'demo'])
   assert.notEqual(result.code, 0)
   assert.match(result.err, pattern)
-  assert.ok(!existsSync(join(project.root, '.enki/worktrees/demo')), 'no worktree')
+  assert.ok(!existsSync(join(project.root, '.enki-pi/worktrees/demo')), 'no worktree')
   assert.ok(!existsSync(join(project.base, 'herdr.json')), 'no tab')
   assert.equal(git(project.web, 'branch', '--list', 'demo'), '', 'no branch')
 }
@@ -83,7 +83,7 @@ test('uncommitted changes are refused, and listed', () => {
   refusedCleanly(project, /uncommitted changes.*src\/app\.js.*src\/new\.js/s)
 })
 
-test('gitignored files and .enki changes do not count as dirty', () => {
+test('gitignored files and .enki-pi changes do not count as dirty', () => {
   const project = gitProject({}, {})
   writeFileSync(join(project.web, '.env'), 'SECRET=changed\n')
   assert.equal(project.enki(['task', 'new', 'demo']).code, 0)
@@ -159,9 +159,9 @@ test('the team works from the worktree', () => {
   assert.match(readFileSync(join(project.taskDir('demo'), 'rules.md'), 'utf8'), /Worktree on branch `demo`, from `feature`.*read-only/)
 })
 
-test('.enki/.gitignore keeps worktrees out of git', () => {
+test('.enki-pi/.gitignore keeps worktrees out of git', () => {
   const project = started()
-  assert.match(readFileSync(join(project.root, '.enki/.gitignore'), 'utf8'), /^worktrees\/$/m)
+  assert.match(readFileSync(join(project.root, '.enki-pi/.gitignore'), 'utf8'), /^worktrees\/$/m)
 })
 
 test('env files are copied, tracked examples are not, and dependencies are linked', () => {
@@ -373,9 +373,9 @@ test('with nothing to link from the main checkout, the task gets its own install
 test('a repo with no code yet has nothing to install from, so team start leaves it to the coder', () => {
   const project = gitProject({ worktree: { install: 'mkdir node_modules && touch node_modules/installed' } }, { commit: false })
   for (const path of ['node_modules', 'src', '.gitignore', '.env.example', '.env', '.env.local']) rmSync(join(project.web, path), { recursive: true })
-  mkdirSync(join(project.web, '.enki'), { recursive: true })
-  writeFileSync(join(project.web, '.enki/notes.md'), '# web\n')
-  project.gitIn('add', '.enki')
+  mkdirSync(join(project.web, '.enki-pi'), { recursive: true })
+  writeFileSync(join(project.web, '.enki-pi/notes.md'), '# web\n')
+  project.gitIn('add', '.enki-pi')
   project.gitIn('commit', '-qm', 'enki setup')
   const created = project.enki(['task', 'new', 'demo'])
   assert.equal(created.code, 0, created.err)
@@ -651,7 +651,7 @@ test('init ignores worktrees', () => {
   const fresh = join(project.base, 'fresh')
   mkdirSync(fresh)
   spawnSync(process.execPath, [join(import.meta.dirname, '../bin/enki'), 'init'], { cwd: fresh, env: project.env })
-  assert.match(readFileSync(join(fresh, '.enki/.gitignore'), 'utf8'), /worktrees\//)
+  assert.match(readFileSync(join(fresh, '.enki-pi/.gitignore'), 'utf8'), /worktrees\//)
 })
 
 test('the commit subject comes from the goal, never the "Requirements" title', async () => {

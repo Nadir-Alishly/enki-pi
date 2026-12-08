@@ -51,7 +51,7 @@ test('the task gets a container on an internal network, behind an egress proxy, 
   assert.match(proxy.find(arg => arg.startsWith('ENKI_ALLOW=')), /api\.anthropic\.com.*git\.example\.test/, 'listed hosts join the defaults')
   assert.ok(calls().some(call => call.slice(0, 3).join(' ') === `network connect ${container}-net`), 'the proxy sits on the task\'s network too')
   const mounted = main.filter((arg, index) => main[index - 1] === '-v')
-  const worktree = join(project.root, '.enki/worktrees/demo/web')
+  const worktree = join(project.root, '.enki-pi/worktrees/demo/web')
   assert.ok(mounted.includes(`${worktree}:${worktree}`), 'the worktree is writable')
   assert.ok(mounted.includes(`${state.taskDir}:${state.taskDir}`), 'so is the task folder')
   assert.ok(mounted.includes(`${join(web, '.git')}:${join(web, '.git')}:ro`), 'the repo\'s .git is read-only')

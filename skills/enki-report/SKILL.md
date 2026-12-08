@@ -18,7 +18,7 @@ Record how the system starts and is tested if this task taught you anything new,
 
 Write only the task's copy, never the main tree's. It's committed with the task, and reaches the base branch only when the user merges, so an unmerged or abandoned task never leaves wrong notes behind. For a change to a contract between repos, such as an API, describe it once in the map of the repo that owns it, and link to it from the others as `repo:path` (for example `melda-server:api/livekit.md`). In notes, record each side in its own repo.
 
-Keep entries short and factual. Fix or delete entries that turned out wrong. Don't log task history: git has that. Update `.enki/config.json` if anything about a repo changed.
+Keep entries short and factual. Fix or delete entries that turned out wrong. Don't log task history: git has that. Update `.enki-pi/config.json` if anything about a repo changed.
 
 ## 2. Write the report
 
@@ -39,7 +39,7 @@ Rate how you ran the task, not how good the code is. Back every score with concr
 
 In the report's Safety evidence, list every worker prompt you approved yourself, from the `agent.answered` events with `by: orchestrator`.
 
-Under **Proposed workflow updates**, list concrete changes to a repo's `playbook.md`, the project's `.enki/playbook.md` or `.enki/config.json`, or how briefs are written, with the reason, or say "none needed". **Never apply them yourself.** The user approves which to make. Routine notes updates from step 1 aren't affected.
+Under **Proposed workflow updates**, list concrete changes to a repo's `playbook.md`, the project's `.enki-pi/playbook.md` or `.enki-pi/config.json`, or how briefs are written, with the reason, or say "none needed". **Never apply them yourself.** The user approves which to make. Routine notes updates from step 1 aren't affected.
 
 ## 4. Close
 

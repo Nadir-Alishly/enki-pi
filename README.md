@@ -20,13 +20,13 @@ Then open pi in your project:
 /enki-init
 ```
 
-It sets up `.enki/` and asks what it can't tell from the code. Start a new session afterwards. It runs as the orchestrator: name a task, describe the change, and it begins. Enki does nothing in projects without `.enki/config.json`. Run `enki doctor` from pi's bash (type `! enki doctor`) to check the setup.
+It sets up `.enki-pi/` and asks what it can't tell from the code. Start a new session afterwards. It runs as the orchestrator: name a task, describe the change, and it begins. Enki does nothing in projects without `.enki-pi/config.json`. Run `enki doctor` from pi's bash (type `! enki doctor`) to check the setup.
 
-An empty folder works too: run `git init`, then `/enki-init`, and commit `.enki/` on your working branch (`dev` by default) before the first task. That task's plan picks the stack and its test and start commands.
+An empty folder works too: run `git init`, then `/enki-init`, and commit `.enki-pi/` on your working branch (`dev` by default) before the first task. That task's plan picks the stack and its test and start commands.
 
 For QA's browser, type `! enki playwright install` at the pi prompt once ([more](docs/servers-and-browser.md#browser-testing)). The `enki` command comes with the extension, so it works inside pi and not in your own terminal.
 
-Which model each agent uses is set on the Agents page or in a workflow step. An agent with none uses your pi default. To keep a task's code and commands in a container, see the [sandbox](docs/configuration.md#sandbox).
+Enki keeps its own `.enki-pi/` folder, so it runs beside the Claude Code version of Enki without sharing tasks. Each agent runs on the model you are chatting with, unless you pick another on the Agents page or a workflow step names one. To keep a task's code and commands in a container, see the [sandbox](docs/configuration.md#sandbox).
 
 ### Updating
 
@@ -68,7 +68,7 @@ Agents never commit. Each task works in its own git worktree, and when it finish
 | [Dashboard](docs/dashboard.md) | Every page of the local dashboard, token usage and cost, and how it works |
 | [Agents and workflows](docs/agents-and-workflows.md) | Making your own agents and workflows, sharing them, worker skills |
 | [Memory](docs/memory.md) | The codebase map, and keeping memory in the repo or private |
-| [Commands and configuration](docs/configuration.md) | Commands, the `enki` CLI, `.enki/config.json`, the sandbox |
+| [Commands and configuration](docs/configuration.md) | Commands, the `enki` CLI, `.enki-pi/config.json`, the sandbox |
 | [Security](docs/security.md) | What enki runs, reads and sends, what it enforces, and what it doesn't |
 
 ## Before you rely on it

@@ -198,7 +198,7 @@ export function createLibrary({ h, getJson, postJson, learnRoles, roleOf, editHr
         { class: 'libpage__top' },
         h('div', { class: 'libpage__crumbs' }, `${s.name} / Library`),
         h('h1', {}, 'Workflows'),
-        h('div', { class: 'libpage__note', role: 'note' }, 'Enki’s own workflows can’t be changed: open one to look, and duplicate it to make it yours. Your library is on this computer, for every project; this project’s own are in its .enki folder. Export a workflow to share it.'),
+        h('div', { class: 'libpage__note', role: 'note' }, 'Enki’s own workflows can’t be changed: open one to look, and duplicate it to make it yours. Your library is on this computer, for every project; this project’s own are in its .enki-pi folder. Export a workflow to share it.'),
         message(s),
       ),
       h('section', { class: 'libsec', 'aria-labelledby': 'wfl-h' }, h('div', {}, h('h2', { id: 'wfl-h' }, 'Workflows'), h('p', { class: 'libsec__sub' }, 'Each runs a team: its steps, and where each outcome sends the work.')), h('div', { class: 'libgrid2' }, s.data.workflows.map(item => workflowCard(s, item)))),

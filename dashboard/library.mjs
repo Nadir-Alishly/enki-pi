@@ -71,7 +71,7 @@ function saveWorkflow(project, { workflow, to = 'library', replace = false }) {
   if (problems.length > 0) fail(422, 'The workflow can’t run yet', problems.map(message => ({ path: null, message })))
   const existing = loadWorkflows(project.root).get(workflow.id)
   if (existing?.source === 'builtin') fail(409, `"${workflow.id}" is one of enki's own workflows: save it under another id`)
-  const dir = to === 'project' ? join(project.root, '.enki', 'workflows') : to === 'library' ? join(libraryDir(), 'workflows') : fail(400, '"to" is library or project')
+  const dir = to === 'project' ? join(project.root, '.enki-pi', 'workflows') : to === 'library' ? join(libraryDir(), 'workflows') : fail(400, '"to" is library or project')
   const path = join(dir, `${workflow.id}.json`)
   if (existsSync(path) && !replace) fail(409, `${workflow.id} already exists in the ${to}`)
   mkdirSync(dir, { recursive: true })

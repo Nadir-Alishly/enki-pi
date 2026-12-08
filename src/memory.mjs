@@ -1,8 +1,8 @@
 // A repo's memory: what enki has learned (its codebase map, map/, or notes.md before it has one), its commands (repo.json) and its team
 // rules (playbook.md). It changes on a task's branch and reaches the base branch only when
 // the code does. Two modes, one per project:
-//   repo:    <repo>/.enki/, committed with the code. Git does everything.
-//   private: .enki/memory/<repo>, a local bare repo whose branches mirror the code's,
+//   repo:    <repo>/.enki-pi/, committed with the code. Git does everything.
+//   private: .enki-pi/memory/<repo>, a local bare repo whose branches mirror the code's,
 //            for team repos where enki files mustn't be committed.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,8 +18,8 @@ const REPO_FIELDS_KEPT = ['path', 'name']
 export class MemoryError extends Error {}
 
 const safeName = name => name.replaceAll('/', '-')
-export const memoryRepo = (root, name) => join(root, '.enki', 'memory', safeName(name))
-const legacyNotes = (root, name) => join(root, '.enki', 'notes', `${name}.md`)
+export const memoryRepo = (root, name) => join(root, '.enki-pi', 'memory', safeName(name))
+const legacyNotes = (root, name) => join(root, '.enki-pi', 'notes', `${name}.md`)
 
 /** The project's mode, read straight from config.json so it's known before repos are layered in. */
 export function memoryMode(root) {
@@ -37,7 +37,7 @@ export function usesRepoMemory(root, repo) {
   } catch {
     return false
   }
-  const dir = join(repo.main ?? repo.workdir, '.enki')
+  const dir = join(repo.main ?? repo.workdir, '.enki-pi')
   return existsSync(join(dir, 'notes.md')) || existsSync(join(dir, 'repo.json'))
 }
 
@@ -57,7 +57,7 @@ export function readMainMemory(root, repo, file) {
     const branch = existsSync(main) ? currentBranch(main) : null
     return showFile(memoryRepo(root, repo.name ?? repo.path), branch ?? 'HEAD', file)
   }
-  const path = join(main, '.enki', file)
+  const path = join(main, '.enki-pi', file)
   return existsSync(path) ? readFileSync(path, 'utf8') : null
 }
 
@@ -72,7 +72,7 @@ export function readMainMemoryTree(root, repo, folder) {
     const names = (git(dir, ['ls-tree', '-r', '--name-only', ref, '--', `${folder}/`], { allowFail: true }) ?? '').split('\n').filter(Boolean)
     return Object.fromEntries(names.map(name => [name.slice(folder.length + 1), showFile(dir, ref, name) ?? '']))
   }
-  const base = join(main, '.enki', folder)
+  const base = join(main, '.enki-pi', folder)
   const files = {}
   const walk = dir => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -126,7 +126,7 @@ export function taskNotesPath(task, repo) {
 /** A playbook section from every level: the project's, then each repo's on the task branch. */
 export function playbookTexts(task) {
   const texts = []
-  const project = join(task.projectRoot, '.enki', 'playbook.md')
+  const project = join(task.projectRoot, '.enki-pi', 'playbook.md')
   const projectIsRepo = task.repos.some(repo => repo.memoryDir && join(repo.memoryDir, 'playbook.md') === project)
   if (existsSync(project) && !projectIsRepo) texts.push(readFileSync(project, 'utf8'))
   for (const repo of task.repos) {
@@ -178,13 +178,13 @@ export function initPrivateRepo({ root, name, branch, files, codeDir }) {
   return dir
 }
 
-/** Keeps .enki out of the team's git, through the clone's own exclude file, never .gitignore. */
+/** Keeps .enki-pi out of the team's git, through the clone's own exclude file, never .gitignore. */
 export function hideEnkiFromGit(root, codeDir) {
   const top = git(codeDir, ['rev-parse', '--show-toplevel'], { allowFail: true })
   if (!top) return
-  const enkiDir = join(root, '.enki')
+  const enkiDir = join(root, '.enki-pi')
   const inside = relative(top, enkiDir)
-  if (inside.startsWith('..') || inside.startsWith(sep)) return // .enki is outside this repo.
+  if (inside.startsWith('..') || inside.startsWith(sep)) return // .enki-pi is outside this repo.
   const exclude = join(git(top, ['rev-parse', '--git-common-dir']).replace(/^(?!\/)/, `${top}/`), 'info', 'exclude')
   mkdirSync(join(exclude, '..'), { recursive: true })
   const pattern = `/${inside.split(sep).join('/')}/`
@@ -254,7 +254,7 @@ export function finishTaskMemory({ root, slug, repo, codeCommit, codeTop, baseBr
   return result
 }
 
-const syncState = (root, name) => join(root, '.enki', 'memory', `${safeName(name)}.sync.json`)
+const syncState = (root, name) => join(root, '.enki-pi', 'memory', `${safeName(name)}.sync.json`)
 
 /** A merge's conflicted files, each with the stages git has for it: 1 the base, 2 ours, 3 theirs. */
 function conflicts(path) {
@@ -405,7 +405,7 @@ export function migrate(root, mode) {
   const raw = JSON.parse(readFileSync(configPath(root), 'utf8'))
   const repos = raw.repos ?? []
   const lines = []
-  const projectPlaybook = join(root, '.enki', 'playbook.md')
+  const projectPlaybook = join(root, '.enki-pi', 'playbook.md')
   for (const repo of repos) {
     const name = repo.name ?? repo.path
     const codeDir = join(root, repo.path)
@@ -419,7 +419,7 @@ export function migrate(root, mode) {
       lines.push(`warning: ${name}'s old notes may include what these unmerged tasks learned: ${unmerged.join(', ')}. Check notes.md before it becomes your current branch's.`)
     }
     if (mode === 'repo') {
-      const target = join(codeDir, '.enki')
+      const target = join(codeDir, '.enki-pi')
       mkdirSync(target, { recursive: true })
       for (const [file, text] of Object.entries(files)) {
         if (existsSync(join(target, file)) && join(target, file) !== projectPlaybook) throw new MemoryError(`${join(target, file)} already exists. Nothing was changed for ${name}.`)
@@ -443,6 +443,6 @@ export function migrate(root, mode) {
   }
   raw.memory = mode
   writeJsonAtomic(configPath(root), raw)
-  lines.push(`Set "memory": "${mode}" in .enki/config.json. Old files were renamed to *.migrated, not deleted.`)
+  lines.push(`Set "memory": "${mode}" in .enki-pi/config.json. Old files were renamed to *.migrated, not deleted.`)
   return lines
 }

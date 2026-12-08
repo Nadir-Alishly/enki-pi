@@ -264,7 +264,7 @@ export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = ()
     const isPrivate = ro.memory === 'private'
 
     const conflict = h('div', { class: 'alert alert--warning alert--row', role: 'alert', hidden: true }, h('span', {}, h('strong', {}, 'Changed elsewhere:'), ' the settings file was edited after this page loaded it. Reload to get the latest version. Unsaved changes on this page will be discarded.'), h('button', { type: 'button', class: 'btn btn--secondary', onClick: () => load(s, { reloaded: true }) }, 'Reload'))
-    const invalid = data.invalid && h('div', { class: 'alert alert--danger', role: 'alert' }, h('span', {}, h('strong', {}, 'Error:'), ' the settings file has problems, so nothing can be saved until they’re fixed in .enki/config.json: ', data.invalid.join('; ')))
+    const invalid = data.invalid && h('div', { class: 'alert alert--danger', role: 'alert' }, h('span', {}, h('strong', {}, 'Error:'), ' the settings file has problems, so nothing can be saved until they’re fixed in .enki-pi/config.json: ', data.invalid.join('; ')))
     const summary = h('div', { class: 'alert alert--danger', role: 'alert', tabindex: '-1', hidden: true })
     const failed = h('div', { class: 'alert alert--danger', role: 'alert', hidden: true })
     const saved = h('div', { class: 'alert alert--success', role: 'status', hidden: true }, icon.check(), h('span', {}))
@@ -520,7 +520,7 @@ export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = ()
           'div',
           {},
           h('dt', {}, 'Memory mode'),
-          h('dd', {}, h('span', { class: 'readonly__value' }, isPrivate ? 'Private' : 'Repo'), h('span', { class: 'field__help' }, isPrivate ? 'Enki’s notes for each repo stay on this machine, in a local git repo outside your code, and are never committed.' : 'Enki’s notes live in each repo’s .enki folder and are committed with the code, so they reach others through git.')),
+          h('dd', {}, h('span', { class: 'readonly__value' }, isPrivate ? 'Private' : 'Repo'), h('span', { class: 'field__help' }, isPrivate ? 'Enki’s notes for each repo stay on this machine, in a local git repo outside your code, and are never committed.' : 'Enki’s notes live in each repo’s .enki-pi folder and are committed with the code, so they reach others through git.')),
         ),
       ),
       ro.problem

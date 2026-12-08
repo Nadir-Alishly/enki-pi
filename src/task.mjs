@@ -86,7 +86,7 @@ function requireHerdr() {
 
 export function ensureProjectId(root, config) {
   if (config.id) return config.id
-  const path = join(root, '.enki', 'config.json')
+  const path = join(root, '.enki-pi', 'config.json')
   const raw = JSON.parse(readFileSync(path, 'utf8'))
   raw.id = randomBytes(6).toString('hex')
   writeJsonAtomic(path, raw)
@@ -95,7 +95,7 @@ export function ensureProjectId(root, config) {
 
 function selectRepos(root, config, names) {
   const chosen = names.length > 0 ? names : config.repos.map(repo => repo.name)
-  if (chosen.length === 0) throw new EnkiError('No repos in .enki/config.json. Add one, or run /enki-init.')
+  if (chosen.length === 0) throw new EnkiError('No repos in .enki-pi/config.json. Add one, or run /enki-init.')
   return chosen.map(name => {
     const repo = config.repos.find(item => item.name === name)
     if (!repo) throw new EnkiError(`Unknown repo "${name}". Known: ${config.repos.map(item => item.name).join(', ')}`)
@@ -245,10 +245,10 @@ function resolveTeamSkills(root, team, repos) {
   return Object.fromEntries(Object.entries(team).map(([step, entry]) => [step, resolveSkillNames(root, repos, stepSkillNames(entry), step)]))
 }
 
-/** A step's model and thinking level: the workflow's for that step, else the project's settings for its role, else the role's own. Unset means the user's pi default. */
+/** A step's model and thinking level: the workflow's for that step, else the agent's. Unset means the model the user is chatting with. */
 function stepSettings(state, config, step) {
   const entry = teamOf(state)[step]
-  return { model: entry.stepModel ?? entry.model ?? null, thinking: entry.stepEffort ?? entry.effort ?? null, role: entry.role }
+  return { model: entry.stepModel ?? entry.model ?? (process.env.ENKI_ORCHESTRATOR_MODEL || null), thinking: entry.stepEffort ?? entry.effort ?? null, role: entry.role }
 }
 
 /** Where a worker's pi session files go: a folder of its own, so its transcript is found without asking herdr. */
@@ -457,7 +457,7 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
     try {
       repos = repos.map(repo => {
         // An unmigrated project keeps writing the old shared notes, never into the code repo.
-        if (!privateMemory) return usesRepoMemory(root, repo) ? { ...repo, memoryDir: join(repo.workdir, '.enki') } : repo
+        if (!privateMemory) return usesRepoMemory(root, repo) ? { ...repo, memoryDir: join(repo.workdir, '.enki-pi') } : repo
         const tree = worktrees.find(item => item.path === repo.worktree)
         // Memory branches are named after the task's slug, so a continued task starts from the earlier one's.
         const memoryBase = tree.continued && continues.slug ? continues.slug : tree.base.branch
@@ -556,7 +556,7 @@ export async function teamStart({ root, slug }) {
     return source.devServer.managedBy === 'enki' && !source.devServer.start
   })
   if (unknown.length > 0) {
-    throw new EnkiError(`Nobody has recorded how to start ${unknown.map(repo => repo.name).join(', ')}. Find the command from the scout report, or from the approved plan in a new project, add it as devServer.start in the repo's repo.json in the task's memory (.enki/config.json for an unmigrated project), then run this again.`)
+    throw new EnkiError(`Nobody has recorded how to start ${unknown.map(repo => repo.name).join(', ')}. Find the command from the scout report, or from the approved plan in a new project, add it as devServer.start in the repo's repo.json in the task's memory (.enki-pi/config.json for an unmigrated project), then run this again.`)
   }
   if (Array.isArray(task.steps) && task.steps.length === 0) {
     throw new EnkiError('The approved plan has no steps, so nobody can follow it and the dashboard has nothing to show. Run enki phase planning, add a Steps list ("1. [Coder] ...", one owner per step) and present the plan again.')
@@ -588,7 +588,7 @@ export async function teamStart({ root, slug }) {
 }
 
 /** Does the repo have any code yet? A new project's first task starts with nothing to install from. */
-const hasCode = repo => Boolean(git(repo.workdir, ['ls-files', '--', '.', ':!.enki'], { allowFail: true }))
+const hasCode = repo => Boolean(git(repo.workdir, ['ls-files', '--', '.', ':!.enki-pi'], { allowFail: true }))
 
 /**
  * Approval-time work: a real install for `Scope: deps`, or where the main checkout had nothing to
@@ -602,7 +602,7 @@ async function prepareWorktreeForTeam(task, config) {
       const changesDeps = task.scope.includes('deps') && (repo.linked ?? []).length > 0
       const missing = (repo.missing ?? []).filter(path => !existsSync(join(repo.workdir, path)))
       if (!changesDeps && !(missing.length > 0 && install && hasCode(repo))) continue
-      if (!install) throw new EnkiError(`The plan changes dependencies, so ${repo.name} needs its own install, but worktree.install isn't set in .enki/config.json.`)
+      if (!install) throw new EnkiError(`The plan changes dependencies, so ${repo.name} needs its own install, but worktree.install isn't set in .enki-pi/config.json.`)
       try {
         installDependencies(repo, install, ensureSandbox(task, config))
       } catch (error) {
@@ -1564,7 +1564,7 @@ async function startServer(task, config, repo) {
     return owned ? `${repo.name}: running at ${repo.url}` : `${repo.name}: already running at ${repo.url}, and not started by enki, so enki won't restart it`
   }
   if (devServer.managedBy === 'user') throw new EnkiError(`${repo.name} is managed by the user and isn't responding at ${repo.url}. Ask them to start it.`)
-  if (!devServer.start) throw new EnkiError(`No start command for ${repo.name}. Add devServer.start to .enki/config.json.`)
+  if (!devServer.start) throw new EnkiError(`No start command for ${repo.name}. Add devServer.start to .enki-pi/config.json.`)
   if (owned) await closeServer(owned) // Its server died: replace what is left of it.
 
   const container = task.sandbox?.container ?? null
@@ -1599,7 +1599,7 @@ async function startServer(task, config, repo) {
     await runStopCommand(devServer, repo, container) // Clears anything a partial start left behind.
     recordEvent(task.taskDir, 'server.failed', { repo: repo.name, command: devServer.start })
     const hint = repo.port && !devServer.start.includes('{port}') ? `\n\n${portHint(repo.name, repo.port)}` : ''
-    throw new EnkiError(`"${devServer.start}" didn't bring ${repo.name} up at ${repo.url} within ${config.timeouts.server} ms. If the command or URL is wrong, correct .enki/config.json and the repo notes.${hint}\n\n--- server output ---\n${output.trimEnd()}`)
+    throw new EnkiError(`"${devServer.start}" didn't bring ${repo.name} up at ${repo.url} within ${config.timeouts.server} ms. If the command or URL is wrong, correct .enki-pi/config.json and the repo notes.${hint}\n\n--- server output ---\n${output.trimEnd()}`)
   }
   updateState(task.taskDir, current => {
     current.servers = { ...current.servers, [repo.name]: { tab: home?.tabId ?? null, pane: home?.rootPane ?? null, pid, container, pidfile, startedAt: new Date().toISOString() } }
@@ -1620,7 +1620,7 @@ async function stopServer(task, config, repo) {
   })
   recordEvent(task.taskDir, 'server.stopped', { repo: repo.name, down, stopFailure })
   if (!down) {
-    const hint = stopFailure ? `"${devServer.stop}" failed: ${stopFailure}` : devServer.stop ? `"${devServer.stop}" didn't stop it.` : 'Its start command may run in the background: set devServer.stop in .enki/config.json.'
+    const hint = stopFailure ? `"${devServer.stop}" failed: ${stopFailure}` : devServer.stop ? `"${devServer.stop}" didn't stop it.` : 'Its start command may run in the background: set devServer.stop in .enki-pi/config.json.'
     throw new EnkiError(`${repo.name} still responds at ${repo.url} after its tab closed. ${hint}`)
   }
   if (stopFailure) return `${repo.name}: stopped, but "${devServer.stop}" reported: ${stopFailure}`
@@ -2032,7 +2032,7 @@ const INIT_CONFIG = {
 }
 
 export function initProject(root) {
-  const enki = join(root, '.enki')
+  const enki = join(root, '.enki-pi')
   const created = []
   mkdirSync(join(enki, 'notes'), { recursive: true })
   mkdirSync(join(enki, 'tasks'), { recursive: true })
@@ -2040,7 +2040,7 @@ export function initProject(root) {
     const path = join(enki, name)
     if (!existsSync(path)) {
       writeFileSync(path, content)
-      created.push(`.enki/${name}`)
+      created.push(`.enki-pi/${name}`)
     }
   }
   write('config.json', `${JSON.stringify({ id: randomBytes(6).toString('hex'), ...INIT_CONFIG }, null, 2)}\n`)

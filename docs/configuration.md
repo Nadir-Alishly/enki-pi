@@ -25,7 +25,7 @@ The orchestrator drives the `enki` CLI. The extension puts it on the `PATH` of p
 
 ## Configuration
 
-`.enki/config.json`:
+`.enki-pi/config.json`:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -41,7 +41,7 @@ The orchestrator drives the `enki` CLI. The extension puts it on the `PATH` of p
 | `database` | | `copy`, `drop` and `env` for per-task databases, `default` (`copy`, `shared` or `none`) for plans without a Database line, and `enabled` (`false` stops copying) |
 | `policy` | | `secrets` and `protected` globs, and `bash` rules with `pattern` and `reason`. These can only add restrictions |
 
-Also in `.enki/`:
+Also in `.enki-pi/`:
 
 - `playbook.md`: project rules, by role, passed to the workers
 - `memory/<repo>/`: each repo's memory, in private memory mode
@@ -55,7 +55,7 @@ You only talk to the orchestrator. A worker is a pi process with no terminal any
 
 Both dialogs take a click on an option, or the arrow keys and Enter. Clicking needs pi's fullscreen mode, which is the default (`tuiMode`).
 
-By default workers run under **enkid**, a small background process that Enki starts when you open pi in a project and that outlives the session (it stops after ten idle minutes with no workers). `enki daemon status` and `enki daemon stop` control it. If it is lost, `enki resume` starts the task's workers again in their old conversations. Each worker uses the model and thinking level of its agent or workflow step, and your pi default when neither sets one.
+By default workers run under **enkid**, a small background process that Enki starts when you open pi in a project and that outlives the session (it stops after ten idle minutes with no workers). `enki daemon status` and `enki daemon stop` control it. If it is lost, `enki resume` starts the task's workers again in their old conversations. A worker's model is its workflow step's, else its agent's, else the one you are chatting with. Set an agent's model on the dashboard's Agents page; for enki's own agents the choice is kept in `~/.enki-pi/models.json`.
 
 ## Sandbox
 
@@ -64,6 +64,6 @@ With `"sandbox": { "mode": "docker" }`, each task gets one container, and everyt
 - **What it can write:** the task's worktrees and its task folder, at the same paths as on the host. A repo's `.git` is read-only, except the worktree's own folder in it. Linked folders such as `node_modules` and the Enki package are read-only. The root filesystem is read-only too, so a write anywhere else fails. Your home folder, `~/.pi` and `~/.ssh` aren't mounted.
 - **What it can reach:** the container sits on an internal network whose only way out is a proxy that allows model providers, package registries and the hosts in `sandbox.allow` (for instance `"git.example.com"` or `"*.corp.example"`). Everything else is refused.
 - **Credentials:** provider API keys that are set on the host (`ANTHROPIC_API_KEY` and the like, plus any names in `sandbox.env`) are passed in. A command in the container could read them, but the proxy limits where they can be sent. `sandbox.authFile: true` also copies pi's `auth.json`; an OAuth login refreshed in the container is not refreshed on the host, so prefer API keys.
-- **Image:** enki builds `enki-sandbox` (Node, git, ripgrep, the same pi version as the host) once. A project adds its toolchain in `.enki/sandbox.Dockerfile`, starting `FROM enki-sandbox`; it is rebuilt when the file changes.
+- **Image:** enki builds `enki-sandbox` (Node, git, ripgrep, the same pi version as the host) once. A project adds its toolchain in `.enki-pi/sandbox.Dockerfile`, starting `FROM enki-sandbox`; it is rebuilt when the file changes.
 - **Dev server:** its port is published to `127.0.0.1` for you and the dashboard, and the server is told `HOST=0.0.0.0`. A server that ignores `HOST` and listens only on loopback can't be reached from outside.
 - **Lifecycle:** `enki task new` makes the container, `enki resume` starts it again if it stopped, and finishing or abandoning the task removes it, its proxy and its network.

@@ -31,7 +31,7 @@ An **agent** is what a workflow step runs. A **workflow** wires agents together 
 
 Enki warns, without refusing, about risky combinations: a browser without the dev server, a blind agent that writes code.
 
-**Agents live in your library** (`~/.enki-pi/library/agents/`), for every project, next to enki's own, which are read-only. A project never has its own: it gives an agent another model, effort or skills on its workflow's steps. Nothing in the library can take an enki agent's id.
+**Agents live in your library** (`~/.enki-pi/library/agents/`), for every project, next to enki's own, which are read-only apart from the model they run on. An agent with no model runs on the one you are chatting with. A project never has its own: it gives an agent another model, effort or skills on its workflow's steps. Nothing in the library can take an enki agent's id.
 
 ## Workflows
 
@@ -76,7 +76,7 @@ It warns, without refusing, about a test run whose `fail` goes nowhere (failing 
 Workflows come from three places, later ones winning:
 - **Enki's own:** read-only.
 - **Your library:** `~/.enki-pi/library/workflows/`, for every project.
-- **The project:** `.enki/workflows/`.
+- **The project:** `.enki-pi/workflows/`.
 
 **Choosing:** the project's default is `"workflow"` in its config, `enki task new <name> --workflow <id>` picks another, and the planner can switch with `Workflow: <id>` in its plan: the work so far stays, and what follows Approval comes from the new workflow. `Skip: <step>` drops steps, as `Tests: none` and `QA: none` do. Each task keeps a copy of its workflow and agents, so editing the library never changes a running task.
 

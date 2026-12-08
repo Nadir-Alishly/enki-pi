@@ -31,8 +31,8 @@ function project({ repos = ['web'], memory, notes = true, extra = {} } = {}) {
     git(dir, 'add', '-A')
     git(dir, 'commit', '-qm', 'init')
     if (notes) {
-      mkdirSync(join(p.root, '.enki/notes'), { recursive: true })
-      writeFileSync(join(p.root, '.enki/notes', `${name}.md`), `# ${name} notes\n\nOriginal fact.\n`)
+      mkdirSync(join(p.root, '.enki-pi/notes'), { recursive: true })
+      writeFileSync(join(p.root, '.enki-pi/notes', `${name}.md`), `# ${name} notes\n\nOriginal fact.\n`)
     }
   }
   const enki = (args, env = {}) => p.enki(args, { ...IDENTITY, ...env })
@@ -88,20 +88,20 @@ test('repo mode: migrate moves notes and settings into the repo, for you to comm
   const p = project()
   const result = p.enki(['migrate', '--memory', 'repo'])
   assert.equal(result.code, 0, result.err)
-  assert.match(readFileSync(join(p.repo('web'), '.enki/notes.md'), 'utf8'), /Original fact/)
-  assert.deepEqual(JSON.parse(readFileSync(join(p.repo('web'), '.enki/repo.json'), 'utf8')).test, ['true'])
-  const config = JSON.parse(readFileSync(join(p.root, '.enki/config.json'), 'utf8'))
+  assert.match(readFileSync(join(p.repo('web'), '.enki-pi/notes.md'), 'utf8'), /Original fact/)
+  assert.deepEqual(JSON.parse(readFileSync(join(p.repo('web'), '.enki-pi/repo.json'), 'utf8')).test, ['true'])
+  const config = JSON.parse(readFileSync(join(p.root, '.enki-pi/config.json'), 'utf8'))
   assert.deepEqual(config.repos, [{ path: 'web' }])
   assert.equal(config.memory, 'repo')
-  assert.ok(existsSync(join(p.root, '.enki/notes/web.md.migrated')), 'the old file is kept, renamed')
-  assert.match(git(p.repo('web'), 'status', '--porcelain'), /\.enki\//, 'left for you to review and commit')
+  assert.ok(existsSync(join(p.root, '.enki-pi/notes/web.md.migrated')), 'the old file is kept, renamed')
+  assert.match(git(p.repo('web'), 'status', '--porcelain'), /\.enki-pi\//, 'left for you to review and commit')
   assert.equal(p.enki(['validate']).code, 0)
 })
 
 test('private mode: migrate creates a hidden memory repo and adds nothing to the code', () => {
   const p = project({ memory: 'private' })
   assert.equal(git(p.repo('web'), 'status', '--porcelain'), '')
-  const memory = join(p.root, '.enki/memory/web')
+  const memory = join(p.root, '.enki-pi/memory/web')
   assert.equal(git(memory, 'rev-parse', '--is-bare-repository'), 'true')
   assert.match(git(memory, 'show', 'dev:notes.md'), /Original fact/)
   assert.deepEqual(JSON.parse(git(memory, 'show', 'dev:repo.json')).test, ['true'])
@@ -121,20 +121,20 @@ test('private mode: a task that fails to start takes back its memory branch and 
   assert.equal(p.enki(['task', 'new', 'one'], { HERDR_PANE_ID: 'w1:a' }).code, 0)
   const second = p.enki(['task', 'new', 'two'], { HERDR_PANE_ID: 'w1:b' })
   assert.match(second.err, /No free port/)
-  const memory = join(p.root, '.enki/memory/web')
+  const memory = join(p.root, '.enki-pi/memory/web')
   assert.equal(git(memory, 'branch', '--list', 'two'), '', 'no memory branch')
   assert.equal(git(p.repo('web'), 'branch', '--list', 'two'), '', 'no code branch')
-  assert.equal(existsSync(join(p.root, '.enki/worktrees/two')), false, 'no worktree folder')
+  assert.equal(existsSync(join(p.root, '.enki-pi/worktrees/two')), false, 'no worktree folder')
 })
 
-test('private mode: a repo at the project root hides .enki through the clone\'s own exclude file', () => {
+test('private mode: a repo at the project root hides .enki-pi through the clone\'s own exclude file', () => {
   const p = makeProject({ worktrees: true, repos: [{ path: '.', test: ['true'] }] })
   writeFileSync(join(p.root, 'app.js'), 'x\n')
   git(p.root, 'init', '-q', '-b', 'dev')
   git(p.root, 'add', 'app.js')
   git(p.root, 'commit', '-qm', 'init')
   assert.equal(p.enki(['migrate', '--memory', 'private'], IDENTITY).code, 0)
-  assert.match(readFileSync(join(p.root, '.git/info/exclude'), 'utf8'), /^\/\.enki\/$/m)
+  assert.match(readFileSync(join(p.root, '.git/info/exclude'), 'utf8'), /^\/\.enki-pi\/$/m)
   assert.equal(git(p.root, 'status', '--porcelain'), '', 'the team sees nothing')
   assert.ok(!existsSync(join(p.root, '.gitignore')), 'no committed ignore file')
 })
@@ -152,8 +152,8 @@ test('an unmigrated project keeps its old shared notes, and never writes into th
   const p = project()
   start(p, 'demo')
   assert.equal(taskRepo(p, 'demo').memoryDir, undefined)
-  assert.match(readFileSync(join(p.taskDir('demo'), 'rules.md'), 'utf8'), new RegExp(`Notes: \`${join(p.root, '.enki/notes/web.md')}\``))
-  assert.ok(!existsSync(join(taskRepo(p, 'demo').workdir, '.enki')))
+  assert.match(readFileSync(join(p.taskDir('demo'), 'rules.md'), 'utf8'), new RegExp(`Notes: \`${join(p.root, '.enki-pi/notes/web.md')}\``))
+  assert.ok(!existsSync(join(taskRepo(p, 'demo').workdir, '.enki-pi')))
 })
 
 // Repo mode
@@ -161,18 +161,18 @@ test('an unmigrated project keeps its old shared notes, and never writes into th
 test('repo mode: a task reads its own branch\'s settings, not the main tree\'s', () => {
   const p = project({ memory: 'repo' })
   start(p, 'demo')
-  const repoJson = join(taskRepo(p, 'demo').workdir, '.enki/repo.json')
+  const repoJson = join(taskRepo(p, 'demo').workdir, '.enki-pi/repo.json')
   writeFileSync(repoJson, JSON.stringify({ test: ['echo branch-only-command; false'] }))
   const result = p.enki(['verify'], { HERDR_PANE_ID: 'w1:a' })
   assert.equal(result.code, 1)
   assert.match(result.out, /branch-only-command/)
-  assert.deepEqual(JSON.parse(readFileSync(join(p.repo('web'), '.enki/repo.json'), 'utf8')).test, ['true'], 'the main tree is untouched')
+  assert.deepEqual(JSON.parse(readFileSync(join(p.repo('web'), '.enki-pi/repo.json'), 'utf8')).test, ['true'], 'the main tree is untouched')
 })
 
 test('repo mode: rules point at the task\'s notes', () => {
   const p = project({ memory: 'repo' })
   start(p, 'demo')
-  const notes = join(taskRepo(p, 'demo').workdir, '.enki/notes.md')
+  const notes = join(taskRepo(p, 'demo').workdir, '.enki-pi/notes.md')
   assert.ok(readFileSync(join(p.taskDir('demo'), 'rules.md'), 'utf8').includes(`Notes: \`${notes}\``))
 })
 
@@ -182,10 +182,10 @@ test('repo mode: notes changes are committed with the code, and reach dev only t
   taskWithNote(p, 'demo', pane, 'Learned in demo.')
   const out = finish(p, 'demo', pane)
   assert.match(out, /Committed 2 file\(s\) to branch demo/)
-  assert.match(git(p.repo('web'), 'show', 'demo:.enki/notes.md'), /Learned in demo/)
-  assert.doesNotMatch(readFileSync(join(p.repo('web'), '.enki/notes.md'), 'utf8'), /Learned in demo/, 'dev is unchanged')
+  assert.match(git(p.repo('web'), 'show', 'demo:.enki-pi/notes.md'), /Learned in demo/)
+  assert.doesNotMatch(readFileSync(join(p.repo('web'), '.enki-pi/notes.md'), 'utf8'), /Learned in demo/, 'dev is unchanged')
   git(p.repo('web'), 'merge', '-q', '--no-edit', 'demo')
-  assert.match(readFileSync(join(p.repo('web'), '.enki/notes.md'), 'utf8'), /Learned in demo/, 'the merge brings it')
+  assert.match(readFileSync(join(p.repo('web'), '.enki-pi/notes.md'), 'utf8'), /Learned in demo/, 'the merge brings it')
 })
 
 test('repo mode: an abandoned task leaves dev\'s notes alone', () => {
@@ -193,27 +193,27 @@ test('repo mode: an abandoned task leaves dev\'s notes alone', () => {
   const pane = start(p, 'demo')
   taskWithNote(p, 'demo', pane, 'Abandoned idea.')
   finish(p, 'demo', pane, { abandon: true })
-  assert.doesNotMatch(readFileSync(join(p.repo('web'), '.enki/notes.md'), 'utf8'), /Abandoned idea/)
+  assert.doesNotMatch(readFileSync(join(p.repo('web'), '.enki-pi/notes.md'), 'utf8'), /Abandoned idea/)
 })
 
 test('repo mode: uncommitted memory in the main tree stops a task, like any other change', () => {
   const p = project({ memory: 'repo' })
-  writeFileSync(join(p.repo('web'), '.enki/notes.md'), 'edited but not committed\n')
-  assert.match(p.enki(['task', 'new', 'demo']).err, /uncommitted changes.*\.enki\/notes\.md/s)
+  writeFileSync(join(p.repo('web'), '.enki-pi/notes.md'), 'edited but not committed\n')
+  assert.match(p.enki(['task', 'new', 'demo']).err, /uncommitted changes.*\.enki-pi\/notes\.md/s)
 })
 
 test('a root repo\'s memory files count as dirty, but enki\'s own files do not', () => {
   const p = makeProject({ worktrees: true, memory: 'repo', repos: [{ path: '.', test: ['true'] }] })
   writeFileSync(join(p.root, 'app.js'), 'x\n')
-  writeFileSync(join(p.root, '.enki/notes.md'), 'notes\n')
-  writeFileSync(join(p.root, '.enki/.gitignore'), 'tasks/\nworktrees/\n')
+  writeFileSync(join(p.root, '.enki-pi/notes.md'), 'notes\n')
+  writeFileSync(join(p.root, '.enki-pi/.gitignore'), 'tasks/\nworktrees/\n')
   git(p.root, 'init', '-q', '-b', 'dev')
   git(p.root, 'add', '-A')
   git(p.root, 'commit', '-qm', 'init')
-  writeFileSync(join(p.root, '.enki/config.json'), readFileSync(join(p.root, '.enki/config.json'), 'utf8').replace('"memory"', '"memory" '))
+  writeFileSync(join(p.root, '.enki-pi/config.json'), readFileSync(join(p.root, '.enki-pi/config.json'), 'utf8').replace('"memory"', '"memory" '))
   assert.equal(p.enki(['task', 'new', 'one'], { ...IDENTITY, HERDR_PANE_ID: 'w1:a' }).code, 0, 'config.json changes are ignored')
-  writeFileSync(join(p.root, '.enki/notes.md'), 'changed\n')
-  assert.match(p.enki(['task', 'new', 'two'], { ...IDENTITY, HERDR_PANE_ID: 'w1:b' }).err, /uncommitted changes.*\.enki\/notes\.md/s)
+  writeFileSync(join(p.root, '.enki-pi/notes.md'), 'changed\n')
+  assert.match(p.enki(['task', 'new', 'two'], { ...IDENTITY, HERDR_PANE_ID: 'w1:b' }).err, /uncommitted changes.*\.enki-pi\/notes\.md/s)
 })
 
 // Who may write memory
@@ -228,7 +228,7 @@ test('the orchestrator writes its own task\'s memory files, and nothing else in 
   assert.equal(write(p, join(one.memoryDir, 'other.md'), orchestrator), 'deny')
   assert.equal(write(p, join(one.workdir, 'src/app.js'), orchestrator), 'deny')
   assert.equal(write(p, join(taskRepo(p, 'two').memoryDir, 'notes.md'), orchestrator), 'deny', 'another task')
-  const main = p.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(p.repo('web'), '.enki/notes.md') } }, orchestrator)
+  const main = p.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(p.repo('web'), '.enki-pi/notes.md') } }, orchestrator)
   assert.equal(decision(main), 'deny', 'the main tree, during a task')
 })
 
@@ -248,7 +248,7 @@ test('workers cannot write memory, in either mode', () => {
 
 test('nobody edits the private memory repo directly', () => {
   const p = project({ memory: 'private' })
-  assert.equal(write(p, join(p.root, '.enki/memory/web/HEAD')), 'deny')
+  assert.equal(write(p, join(p.root, '.enki-pi/memory/web/HEAD')), 'deny')
 })
 
 // Private mode
@@ -259,7 +259,7 @@ test('private mode: a task\'s memory lands on its own memory branch, with the co
   taskWithNote(p, 'demo', pane, 'Learned in demo.')
   const out = finish(p, 'demo', pane)
   assert.match(out, /memory committed to memory branch demo/)
-  const memory = join(p.root, '.enki/memory/web')
+  const memory = join(p.root, '.enki-pi/memory/web')
   assert.match(git(memory, 'show', 'demo:notes.md'), /Learned in demo/)
   assert.doesNotMatch(git(memory, 'show', 'dev:notes.md'), /Learned in demo/, 'not on dev yet')
   assert.match(git(memory, 'log', '-1', '--format=%B', 'demo'), new RegExp(`Enki-Code-Commit: ${git(p.repo('web'), 'rev-parse', 'demo')}`))
@@ -267,7 +267,7 @@ test('private mode: a task\'s memory lands on its own memory branch, with the co
   assert.equal(git(p.repo('web'), 'rev-parse', 'refs/enki/tasks/demo'), git(p.repo('web'), 'rev-parse', 'demo'))
 })
 
-const memoryNotes = p => git(join(p.root, '.enki/memory/web'), 'show', 'dev:notes.md')
+const memoryNotes = p => git(join(p.root, '.enki-pi/memory/web'), 'show', 'dev:notes.md')
 
 function finishedPrivateTask(slug = 'demo') {
   const p = project({ memory: 'private' })
@@ -370,16 +370,16 @@ function mapBesideOldNotes(withMap = true) {
   taskWithNote(p, 'demo', pane, 'Learned in demo.')
   finish(p, 'demo', pane)
   const tree = join(p.base, 'dev-memory')
-  git(join(p.root, '.enki/memory/web'), 'worktree', 'add', '-q', tree, 'dev')
+  git(join(p.root, '.enki-pi/memory/web'), 'worktree', 'add', '-q', tree, 'dev')
   if (withMap) writeMap(tree)
   git(tree, 'rm', '-q', 'notes.md')
   git(tree, 'add', '-A')
   git(tree, 'commit', '-qm', 'map')
-  git(join(p.root, '.enki/memory/web'), 'worktree', 'remove', '--force', tree)
+  git(join(p.root, '.enki-pi/memory/web'), 'worktree', 'remove', '--force', tree)
   git(p.repo('web'), 'merge', '-q', '--no-edit', 'demo')
   return p
 }
-const devFiles = p => git(join(p.root, '.enki/memory/web'), 'ls-tree', '-r', '--name-only', 'dev').split('\n')
+const devFiles = p => git(join(p.root, '.enki-pi/memory/web'), 'ls-tree', '-r', '--name-only', 'dev').split('\n')
 
 test('private mode: notes a branch changed, that the map has replaced, are kept to fold into the map', () => {
   const p = mapBesideOldNotes()
@@ -397,17 +397,17 @@ test('private mode: notes a branch changed, that the map has replaced, are kept 
   writeFileSync(note, '')
   assert.doesNotMatch(p.enki(['status'], pane).out, /unmapped/)
   finish(p, 'next', pane)
-  assert.match(git(join(p.root, '.enki/memory/web'), 'show', '--name-status', '--format=', 'dev'), /^D\tunmapped\/demo\.md$/m)
+  assert.match(git(join(p.root, '.enki-pi/memory/web'), 'show', '--name-status', '--format=', 'dev'), /^D\tunmapped\/demo\.md$/m)
 })
 
 test('private mode: a merge left half-done by an older enki is settled too', () => {
   const p = mapBesideOldNotes()
-  const memory = join(p.root, '.enki/memory/web')
-  const path = join(p.root, '.enki/worktrees/memory-sync/web')
+  const memory = join(p.root, '.enki-pi/memory/web')
+  const path = join(p.root, '.enki-pi/worktrees/memory-sync/web')
   git(memory, 'worktree', 'add', '-q', path, 'dev')
   spawnSync('git', ['merge', '--no-edit', '-q', 'demo'], { cwd: path })
   assert.match(git(path, 'status', '--short'), /^DU notes\.md$/m)
-  writeFileSync(join(p.root, '.enki/memory/web.sync.json'), JSON.stringify({ branch: 'demo', target: 'dev', path }))
+  writeFileSync(join(p.root, '.enki-pi/memory/web.sync.json'), JSON.stringify({ branch: 'demo', target: 'dev', path }))
   const result = p.enki(['memory', 'sync'])
   assert.equal(result.code, 0, result.out)
   assert.match(result.out, /finished merging memory from demo\. The map replaced notes\.md.*unmapped\/demo\.md/)
@@ -455,7 +455,7 @@ for (const mode of ['repo', 'private']) {
     const result = p.enki(['task', 'new', 'review', '--on', 'demo'], { HERDR_PANE_ID: 'w1:b' })
     assert.equal(result.code, 0, result.err)
     const repo = taskRepo(p, 'review')
-    const notes = mode === 'private' ? join(repo.memoryDir, 'notes.md') : join(repo.workdir, '.enki', 'notes.md')
+    const notes = mode === 'private' ? join(repo.memoryDir, 'notes.md') : join(repo.workdir, '.enki-pi', 'notes.md')
     assert.match(readFileSync(notes, 'utf8'), /Learned in demo\./)
   })
 }
@@ -489,7 +489,7 @@ for (const mode of ['repo', 'private']) {
     git(p.repo('frontend'), 'merge', '-q', '--no-ff', '--no-edit', 'api')
     p.enki(['memory', 'sync'])
     const notes = name =>
-      mode === 'repo' ? readFileSync(join(p.repo(name), '.enki/notes.md'), 'utf8') : git(join(p.root, '.enki/memory', name), 'show', 'dev:notes.md')
+      mode === 'repo' ? readFileSync(join(p.repo(name), '.enki-pi/notes.md'), 'utf8') : git(join(p.root, '.enki-pi/memory', name), 'show', 'dev:notes.md')
     assert.match(notes('frontend'), /Frontend calls \/api\/cart/)
     assert.doesNotMatch(notes('backend'), /Backend serves/, 'the backend branch is not merged')
   })
@@ -499,9 +499,9 @@ for (const mode of ['repo', 'private']) {
 
 test('a field in both config.json and repo.json is reported, and the repo wins', () => {
   const p = project({ memory: 'repo' })
-  const config = JSON.parse(readFileSync(join(p.root, '.enki/config.json'), 'utf8'))
+  const config = JSON.parse(readFileSync(join(p.root, '.enki-pi/config.json'), 'utf8'))
   config.repos[0].test = ['from-config']
-  p.write(join(p.root, '.enki/config.json'), JSON.stringify(config))
+  p.write(join(p.root, '.enki-pi/config.json'), JSON.stringify(config))
   const result = p.enki(['validate'])
   assert.match(result.out, /warning: repos\[0\]\.test is set in both/)
 })
@@ -519,14 +519,14 @@ test('a broken repo.json in a task refuses work, but the orchestrator can still 
 
 test('a task takes the server url and test files from repo.json on its own branch, not the checked-out one', () => {
   const p = project({ memory: 'repo' })
-  const config = JSON.parse(readFileSync(join(p.root, '.enki/config.json'), 'utf8'))
+  const config = JSON.parse(readFileSync(join(p.root, '.enki-pi/config.json'), 'utf8'))
   delete config.repos[0].url
-  p.write(join(p.root, '.enki/config.json'), JSON.stringify(config))
+  p.write(join(p.root, '.enki-pi/config.json'), JSON.stringify(config))
   // dev has no url; a branch the task continues has one.
-  p.write(join(p.repo('web'), '.enki/repo.json'), JSON.stringify({ test: ['true'] }))
+  p.write(join(p.repo('web'), '.enki-pi/repo.json'), JSON.stringify({ test: ['true'] }))
   git(p.repo('web'), 'commit', '-qam', 'no url on dev')
   git(p.repo('web'), 'checkout', '-q', '-b', 'app')
-  p.write(join(p.repo('web'), '.enki/repo.json'), JSON.stringify({ test: ['true'], url: 'http://127.0.0.1:5173/app', testGlobs: ['spec/**'], devServer: { start: 'x' } }))
+  p.write(join(p.repo('web'), '.enki-pi/repo.json'), JSON.stringify({ test: ['true'], url: 'http://127.0.0.1:5173/app', testGlobs: ['spec/**'], devServer: { start: 'x' } }))
   git(p.repo('web'), 'commit', '-qam', 'url on app')
   git(p.repo('web'), 'checkout', '-q', 'dev')
   const result = p.enki(['task', 'new', 'finish-app', '--on', 'app'])
@@ -538,10 +538,10 @@ test('a task takes the server url and test files from repo.json on its own branc
 
 test('a url added to repo.json on the task branch after the task began is picked up at team start', () => {
   const p = project({ memory: 'repo' })
-  const config = JSON.parse(readFileSync(join(p.root, '.enki/config.json'), 'utf8'))
+  const config = JSON.parse(readFileSync(join(p.root, '.enki-pi/config.json'), 'utf8'))
   delete config.repos[0].url
-  p.write(join(p.root, '.enki/config.json'), JSON.stringify(config))
-  p.write(join(p.repo('web'), '.enki/repo.json'), JSON.stringify({ test: ['true'] }))
+  p.write(join(p.root, '.enki-pi/config.json'), JSON.stringify(config))
+  p.write(join(p.repo('web'), '.enki-pi/repo.json'), JSON.stringify({ test: ['true'] }))
   git(p.repo('web'), 'commit', '-qam', 'no url on dev')
   const pane = start(p, 'demo')
   assert.equal(taskRepo(p, 'demo').url, null)
@@ -558,7 +558,7 @@ test('a url added to repo.json on the task branch after the task began is picked
 
 test('a project whose root is its repo works without a playbook', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'enki-playbook-')))
-  const memoryDir = join(root, '.enki')
+  const memoryDir = join(root, '.enki-pi')
   mkdirSync(memoryDir)
   assert.deepEqual(playbookTexts({ projectRoot: root, repos: [{ name: '.', memoryDir }] }), [])
   writeFileSync(join(memoryDir, 'playbook.md'), '## Coder\n\nKeep it small.\n')
@@ -567,7 +567,7 @@ test('a project whose root is its repo works without a playbook', () => {
 
 test('repo.json cannot move a repo', () => {
   const p = project({ memory: 'repo' })
-  p.write(join(p.repo('web'), '.enki/repo.json'), JSON.stringify({ path: 'elsewhere' }))
+  p.write(join(p.repo('web'), '.enki-pi/repo.json'), JSON.stringify({ path: 'elsewhere' }))
   assert.match(p.enki(['validate']).err, /repo\.json can't set "path"/)
 })
 
@@ -585,20 +585,20 @@ function writeMap(memoryDir, { root = MAP_ROOT, area = '# App\n\nThe app.\n\nFil
 
 test('migrate starts a repo without old notes on an empty map, in either mode, and keeps old notes as notes.md', () => {
   const p = project({ notes: false, memory: 'repo' })
-  assert.match(readFileSync(join(p.repo('web'), '.enki/map/README.md'), 'utf8'), /^# web\n[\s\S]*## Areas/)
-  assert.ok(!existsSync(join(p.repo('web'), '.enki/notes.md')), 'no notes.md beside the map')
+  assert.match(readFileSync(join(p.repo('web'), '.enki-pi/map/README.md'), 'utf8'), /^# web\n[\s\S]*## Areas/)
+  assert.ok(!existsSync(join(p.repo('web'), '.enki-pi/notes.md')), 'no notes.md beside the map')
   const pane = start(p, 'demo')
   assert.match(p.enki(['status'], pane).out, /Memory for web: .* \(no map yet: build one with a task on --workflow map\)/)
   const priv = project({ notes: false, memory: 'private' })
-  assert.match(git(join(priv.root, '.enki/memory/web'), 'show', 'dev:map/README.md'), /^# web/, 'private memory holds folders')
+  assert.match(git(join(priv.root, '.enki-pi/memory/web'), 'show', 'dev:map/README.md'), /^# web/, 'private memory holds folders')
   assert.match(priv.enki(['doctor']).out, /note: web has no codebase map yet/)
   const old = project({ memory: 'repo' })
-  assert.ok(existsSync(join(old.repo('web'), '.enki/notes.md')) && !existsSync(join(old.repo('web'), '.enki/map')), 'old notes wait for a map task')
+  assert.ok(existsSync(join(old.repo('web'), '.enki-pi/notes.md')) && !existsSync(join(old.repo('web'), '.enki-pi/map')), 'old notes wait for a map task')
 })
 
 test('every worker reads each repo\'s map root in rules.md, and the map path instead of notes', () => {
   const p = project({ notes: false, memory: 'repo' })
-  writeMap(join(p.repo('web'), '.enki'))
+  writeMap(join(p.repo('web'), '.enki-pi'))
   git(p.repo('web'), 'add', '-A')
   git(p.repo('web'), 'commit', '-qm', 'map')
   start(p, 'demo')
@@ -612,13 +612,13 @@ test('every worker reads each repo\'s map root in rules.md, and the map path ins
 
 test('the orchestrator writes the task\'s map, never the main tree\'s, and a broken map stops the task at the notes step', () => {
   const p = project({ notes: false, memory: 'repo' })
-  writeMap(join(p.repo('web'), '.enki'))
+  writeMap(join(p.repo('web'), '.enki-pi'))
   git(p.repo('web'), 'add', '-A')
   git(p.repo('web'), 'commit', '-qm', 'map')
   const pane = start(p, 'demo')
   const memoryDir = taskRepo(p, 'demo').memoryDir
   assert.equal(write(p, join(memoryDir, 'map/app/deep.md'), pane), null, 'its own task\'s map, at any depth')
-  assert.equal(write(p, join(p.repo('web'), '.enki/map/app.md'), pane), 'deny', 'the main tree\'s map')
+  assert.equal(write(p, join(p.repo('web'), '.enki-pi/map/app.md'), pane), 'deny', 'the main tree\'s map')
   const plan = p.planReady('# Plan\n', pane)
   p.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan } }, { ...IDENTITY, ...pane })
   assert.equal(p.enki(['team', 'start'], pane).code, 0)
@@ -656,7 +656,7 @@ test('a map task: refused on the old shared layout; the mapper writes only the m
   for (const path of [join(memoryDir, 'notes.md'), join(memoryDir, 'repo.json'), join(taskRepo(p, 'map-web').workdir, 'src/app.js')]) {
     assert.equal(write(p, path, mapper), 'deny', path)
   }
-  assert.equal(write(p, join(p.repo('web'), '.enki/map/README.md'), mapper), 'deny', 'not the main tree\'s map')
+  assert.equal(write(p, join(p.repo('web'), '.enki-pi/map/README.md'), mapper), 'deny', 'not the main tree\'s map')
 
   const plan = p.planReady(MAP_PLAN, pane)
   p.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan } }, { ...IDENTITY, ...pane })
@@ -667,9 +667,9 @@ test('a map task: refused on the old shared layout; the mapper writes only the m
   const done = p.enki(['phase', 'done'], pane)
   assert.equal(done.code, 0, done.err)
   assert.match(done.out, /web: removed the old notes \(notes\.md\), now folded into the map/)
-  assert.match(git(p.repo('web'), 'show', 'map-web:.enki/map/README.md'), /A small app/)
-  assert.equal(git(p.repo('web'), 'ls-tree', '--name-only', 'map-web', '.enki/notes.md'), '', 'the old notes are gone on the task branch')
-  assert.match(readFileSync(join(p.repo('web'), '.enki/notes.md'), 'utf8'), /Original fact/, 'dev keeps them until the merge')
+  assert.match(git(p.repo('web'), 'show', 'map-web:.enki-pi/map/README.md'), /A small app/)
+  assert.equal(git(p.repo('web'), 'ls-tree', '--name-only', 'map-web', '.enki-pi/notes.md'), '', 'the old notes are gone on the task branch')
+  assert.match(readFileSync(join(p.repo('web'), '.enki-pi/notes.md'), 'utf8'), /Original fact/, 'dev keeps them until the merge')
 })
 
 test('the mapper\'s "more" sends it back for the next areas', () => {

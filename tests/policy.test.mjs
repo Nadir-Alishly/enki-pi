@@ -8,7 +8,7 @@ import { parseCommand, writeTargets } from '../src/shell.mjs'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'enki-policy-')))
 const web = join(root, 'web')
-const taskDir = join(root, '.enki/tasks/2026-11-04-demo')
+const taskDir = join(root, '.enki-pi/tasks/2026-11-04-demo')
 mkdirSync(join(web, 'src'), { recursive: true })
 mkdirSync(taskDir, { recursive: true })
 
@@ -24,18 +24,18 @@ const denied = (role, tool, input, extra) => decide(ctx(role, extra), tool, inpu
 
 const writeCases = [
   ['orchestrator', 'web/src/a.js', 'deny'],
-  ['orchestrator', '.enki/notes/web.md', 'allow'],
-  ['orchestrator', '.enki/tasks/2026-11-04-demo/plan.md', 'allow'],
-  ['orchestrator', '.enki/tasks/2026-11-04-demo/state.json', 'deny'],
-  ['orchestrator', '.enki/tasks/2026-11-04-demo/approved-plan.md', 'deny'],
+  ['orchestrator', '.enki-pi/notes/web.md', 'allow'],
+  ['orchestrator', '.enki-pi/tasks/2026-11-04-demo/plan.md', 'allow'],
+  ['orchestrator', '.enki-pi/tasks/2026-11-04-demo/state.json', 'deny'],
+  ['orchestrator', '.enki-pi/tasks/2026-11-04-demo/approved-plan.md', 'deny'],
   ['coder', 'web/src/a.js', 'allow'],
   ['coder', 'web/tests/a.test.js', 'deny'],
   ['coder', 'web/src/a.test.js', 'deny'],
-  ['coder', '.enki/notes/web.md', 'deny'],
-  ['coder', '.enki/config.json', 'deny'],
-  ['coder', '.enki/tasks/2026-11-04-demo/coder-r1.md', 'allow'],
-  ['coder', '.enki/tasks/2026-11-04-demo/tester-r1.md', 'deny'],
-  ['coder', '.enki/tasks/2026-11-04-demo/state.json', 'deny'],
+  ['coder', '.enki-pi/notes/web.md', 'deny'],
+  ['coder', '.enki-pi/config.json', 'deny'],
+  ['coder', '.enki-pi/tasks/2026-11-04-demo/coder-r1.md', 'allow'],
+  ['coder', '.enki-pi/tasks/2026-11-04-demo/tester-r1.md', 'deny'],
+  ['coder', '.enki-pi/tasks/2026-11-04-demo/state.json', 'deny'],
   ['coder', 'web/Dockerfile', 'deny'],
   ['coder', 'web/.github/workflows/ci.yml', 'deny'],
   ['coder', 'web/package.json', 'deny'],
@@ -44,14 +44,14 @@ const writeCases = [
   ['coder', 'other/file.js', 'deny'],
   ['tester', 'web/tests/a.test.js', 'allow'],
   ['tester', 'web/src/a.js', 'deny'],
-  ['tester', '.enki/tasks/2026-11-04-demo/baseline.md', 'allow'],
-  ['tester', '.enki/tasks/2026-11-04-demo/gate-r1-web.txt', 'allow'],
-  ['tester', '.enki/tasks/2026-11-04-demo/tester-r1-shots/a.png', 'allow'],
+  ['tester', '.enki-pi/tasks/2026-11-04-demo/baseline.md', 'allow'],
+  ['tester', '.enki-pi/tasks/2026-11-04-demo/gate-r1-web.txt', 'allow'],
+  ['tester', '.enki-pi/tasks/2026-11-04-demo/tester-r1-shots/a.png', 'allow'],
   ['scout', 'web/src/a.js', 'deny'],
-  ['scout', '.enki/tasks/2026-11-04-demo/scout.md', 'allow'],
+  ['scout', '.enki-pi/tasks/2026-11-04-demo/scout.md', 'allow'],
   ['reviewer', 'web/src/a.js', 'deny'],
   ['reviewer', 'web/tests/a.test.js', 'deny'],
-  ['reviewer', '.enki/tasks/2026-11-04-demo/reviewer-r2.md', 'allow'],
+  ['reviewer', '.enki-pi/tasks/2026-11-04-demo/reviewer-r2.md', 'allow'],
 ]
 
 for (const [role, path, expected] of writeCases) {
@@ -75,7 +75,7 @@ test('approved scope opens infra and dependency files, and nothing else', () => 
 
 test('a symlink cannot route a write out of bounds', () => {
   const link = join(web, 'src/link')
-  symlinkSync(join(root, '.enki'), link)
+  symlinkSync(join(root, '.enki-pi'), link)
   assert.equal(typeof denied('coder', 'Write', { file_path: join(link, 'notes/web.md') }), 'string')
 })
 
@@ -85,7 +85,7 @@ test('a project inside the scratch tree keeps its write rules, and scratch files
   const inner = realpathSync(mkdtempSync(join(scratch, 'enki-policy-')))
   try {
     const repo = join(inner, 'web')
-    const task = join(inner, '.enki/tasks/t')
+    const task = join(inner, '.enki-pi/tasks/t')
     mkdirSync(task, { recursive: true })
     mkdirSync(repo, { recursive: true })
     const local = { root: inner, cwd: repo, state: { taskDir: task, scope: [], repos: [{ name: 'web', workdir: repo, testGlobs: ['tests/**'] }] } }
@@ -93,7 +93,7 @@ test('a project inside the scratch tree keeps its write rules, and scratch files
       assert.equal(typeof decide({ ...local, role }, 'Write', { file_path: join(repo, 'src/a.js') }), 'string', role)
     }
     assert.equal(typeof decide({ ...local, role: 'orchestrator' }, 'Edit', { file_path: join(repo, 'src/a.js') }), 'string')
-    assert.equal(typeof decide({ ...local, role: 'coder' }, 'Write', { file_path: join(inner, '.enki/notes/x.md') }), 'string')
+    assert.equal(typeof decide({ ...local, role: 'coder' }, 'Write', { file_path: join(inner, '.enki-pi/notes/x.md') }), 'string')
     assert.equal(decide({ ...local, role: 'scout' }, 'Write', { file_path: join(scratch, 'other-session/scratchpad/x.txt') }), null)
   } finally {
     rmSync(inner, { recursive: true, force: true })
@@ -288,7 +288,7 @@ test('Bash writes follow the same path rules as Write', () => {
   assert.match(denied('scout', 'Bash', { command: 'echo x > src/a.js' }), /read-only/)
   assert.match(denied('reviewer', 'Bash', { command: 'sed -i s/a/b/ src/a.js' }), /read-only/)
   assert.match(denied('tester', 'Bash', { command: 'echo x | tee src/a.js' }), /test files/)
-  assert.match(denied('coder', 'Bash', { command: `echo x >> ${join(root, '.enki/notes/web.md')}` }), /orchestrator/)
+  assert.match(denied('coder', 'Bash', { command: `echo x >> ${join(root, '.enki-pi/notes/web.md')}` }), /orchestrator/)
   assert.match(denied('orchestrator', 'Bash', { command: 'echo x > src/a.js' }), /Delegate/)
   assert.equal(denied('tester', 'Bash', { command: `echo ok > ${join(taskDir, 'tester-r1.md')}` }), null)
 })

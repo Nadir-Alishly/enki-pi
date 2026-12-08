@@ -27,7 +27,7 @@ function destination(root, to = 'library') {
   if (to === 'library') return libraryDir()
   if (to === 'project') {
     if (!root) throw new LibraryError('--to project needs an enki project: run this inside one.')
-    return join(root, '.enki')
+    return join(root, '.enki-pi')
   }
   throw new LibraryError('--to is "library" or "project".')
 }
@@ -286,7 +286,7 @@ export function showAgentText(root, id) {
     `${role.name} (${role.id}, ${role.source === 'builtin' ? 'enki\'s own' : 'your library'})`,
     `May: ${capabilityWords(role.capabilities)}`,
     `Outcomes: ${role.outcomes.map(outcome => `${outcome.id}${outcome.description ? ` (${outcome.description})` : ''}`).join('; ')}`,
-    `Runs on: ${[role.model ?? 'the default model', role.effort ?? 'high effort'].join(', ')}${role.skills?.length ? `, with ${role.skills.join(', ')}` : ''}`,
+    `Runs on: ${[role.model ?? 'your chat model', role.effort ?? 'high effort'].join(', ')}${role.skills?.length ? `, with ${role.skills.join(', ')}` : ''}`,
     `Used by: ${used.map(item => `${item.id} (${item.steps.join(', ')})`).join('; ') || 'no workflow'}`,
     ...agentWarnings(role).map(warning => `Note: ${warning}`),
     `Instructions: ${role.skillPath}`,

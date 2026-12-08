@@ -38,20 +38,20 @@ const names = state => {
 
 const piVersion = () => execFileSync(process.env.ENKI_PI_BIN || 'pi', ['--version'], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(/\s+/).at(-1)
 
-/** The image for a project: the base one, plus the project's own layer when it has .enki/sandbox.Dockerfile. Built once, again when either changes. */
+/** The image for a project: the base one, plus the project's own layer when it has .enki-pi/sandbox.Dockerfile. Built once, again when either changes. */
 export function ensureImage(root) {
   const base = `enki-sandbox:${piVersion()}`
   if (tryDocker(['image', 'inspect', base]) === null) {
     docker(['build', '-t', base, '--build-arg', `PI_VERSION=${piVersion()}`, join(pluginRoot, 'sandbox')], BUILD)
   }
-  const own = join(root, '.enki', 'sandbox.Dockerfile')
+  const own = join(root, '.enki-pi', 'sandbox.Dockerfile')
   if (!existsSync(own)) return base
   const text = readFileSync(own, 'utf8')
   const tag = `enki-sandbox-project:${createHash('sha256').update(base).update(text).digest('hex').slice(0, 12)}`
   if (tryDocker(['image', 'inspect', tag]) === null) {
     // The project's file starts FROM enki-sandbox: that name is the base just built.
     docker(['tag', base, 'enki-sandbox:latest'])
-    docker(['build', '-t', tag, '-f', own, join(root, '.enki')], BUILD)
+    docker(['build', '-t', tag, '-f', own, join(root, '.enki-pi')], BUILD)
   }
   return tag
 }
@@ -79,7 +79,7 @@ export function mounts(state) {
       }
     }
   }
-  if (state.projectRoot && existsSync(join(state.projectRoot, '.enki', 'config.json'))) list.push(`${join(state.projectRoot, '.enki', 'config.json')}:${join(state.projectRoot, '.enki', 'config.json')}:ro`)
+  if (state.projectRoot && existsSync(join(state.projectRoot, '.enki-pi', 'config.json'))) list.push(`${join(state.projectRoot, '.enki-pi', 'config.json')}:${join(state.projectRoot, '.enki-pi', 'config.json')}:ro`)
   return [...new Set(list)]
 }
 

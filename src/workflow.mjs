@@ -434,7 +434,7 @@ export function workflowSources(root) {
   return [
     { source: 'builtin', dir: builtinWorkflowsDir },
     { source: 'library', dir: join(libraryDir(), 'workflows') },
-    ...(root ? [{ source: 'project', dir: join(root, '.enki', 'workflows') }] : []),
+    ...(root ? [{ source: 'project', dir: join(root, '.enki-pi', 'workflows') }] : []),
   ]
 }
 

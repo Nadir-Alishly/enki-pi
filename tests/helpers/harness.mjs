@@ -38,8 +38,8 @@ export function fakePlaywrightInstall(enkiHome, version = MCP_VERSION) {
 function tunedWorkflow(root, steps) {
   const full = JSON.parse(readFileSync(join(repoRoot, 'templates/workflows/full.json'), 'utf8'))
   const workflow = { ...full, id: 'tuned', name: 'Tuned', nodes: full.nodes.map(node => ({ ...node, ...steps[node.id] })) }
-  mkdirSync(join(root, '.enki/workflows'), { recursive: true })
-  writeFileSync(join(root, '.enki/workflows/tuned.json'), JSON.stringify(workflow))
+  mkdirSync(join(root, '.enki-pi/workflows'), { recursive: true })
+  writeFileSync(join(root, '.enki-pi/workflows/tuned.json'), JSON.stringify(workflow))
 }
 
 export function makeProject(rawConfig = {}) {
@@ -48,11 +48,11 @@ export function makeProject(rawConfig = {}) {
   const root = join(base, 'project')
   const fakeBrowser = join(base, 'fake-chrome')
   writeFileSync(fakeBrowser, '')
-  mkdirSync(join(root, '.enki/tasks'), { recursive: true })
+  mkdirSync(join(root, '.enki-pi/tasks'), { recursive: true })
   mkdirSync(join(root, 'web/src'), { recursive: true })
   if (steps) tunedWorkflow(root, steps)
   writeFileSync(
-    join(root, '.enki/config.json'),
+    join(root, '.enki-pi/config.json'),
     JSON.stringify({ ...(steps ? { workflow: 'tuned' } : {}), id: 'proj1', repos: [{ path: 'web', test: ['npm test'], url: 'http://localhost:4321', testGlobs: ['tests/**'], devServer: { managedBy: 'user' } }], browser: { executable: fakeBrowser }, worktrees: false, ...config }),
   )
   const herdrState = join(base, 'herdr.json')
@@ -115,7 +115,7 @@ export function makeProject(rawConfig = {}) {
   }
 
   const taskDir = slug => {
-    const tasks = join(root, '.enki/tasks')
+    const tasks = join(root, '.enki-pi/tasks')
     const match = readdirNames(tasks).find(name => name.endsWith(`-${slug}`))
     return join(tasks, match)
   }
@@ -131,7 +131,7 @@ export function makeProject(rawConfig = {}) {
   /** The open task this pane's orchestrator works on. */
   const boundTask = (extraEnv = {}) => {
     const pane = extraEnv.HERDR_PANE_ID ?? env.HERDR_PANE_ID
-    const all = readdirNames(join(root, '.enki/tasks')).map(name => JSON.parse(readFileSync(join(root, '.enki/tasks', name, 'state.json'), 'utf8'))).filter(task => task.phase !== 'done')
+    const all = readdirNames(join(root, '.enki-pi/tasks')).map(name => JSON.parse(readFileSync(join(root, '.enki-pi/tasks', name, 'state.json'), 'utf8'))).filter(task => task.phase !== 'done')
     return all.find(task => task.orchestratorPane === pane) ?? all[0]
   }
 

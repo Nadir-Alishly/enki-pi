@@ -16,7 +16,7 @@ const server = createServer((req, res) => {
   }
   if (!permits(url.hostname.toLowerCase())) {
     deny(url.hostname, url.port)
-    res.writeHead(403).end(`enki sandbox: ${url.hostname} is not allowed. Add it to sandbox.allow in .enki/config.json.\n`)
+    res.writeHead(403).end(`enki sandbox: ${url.hostname} is not allowed. Add it to sandbox.allow in .enki-pi/config.json.\n`)
     return
   }
   const upstream = request({ host: url.hostname, port: url.port || 80, path: url.pathname + url.search, method: req.method, headers: req.headers }, answer => {

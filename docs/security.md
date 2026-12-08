@@ -4,7 +4,7 @@ What enki does on your computer, what it enforces, and where the limits are.
 
 ## What enki runs, reads and sends
 
-Enki has no telemetry and no server of its own. Everything below happens on your computer, in projects with `.enki/config.json`.
+Enki has no telemetry and no server of its own. Everything below happens on your computer, in projects with `.enki-pi/config.json`.
 
 - **The dashboard window.** `enki dashboard --open` opens the page, and on KDE also loads a one-off KWin script over D-Bus to raise the dashboard's window, and removes it again.
 - **The extension.** On every tool call in an enki project, the extension's `tool_call` handler checks the call against the task policy and appends the tool's name and target to the task's `activity.jsonl`. At session start it gives the orchestrator its role, records its session on the task, and makes sure enkid is running. Outside enki projects it does nothing.
@@ -48,7 +48,7 @@ Be clear about the limits. Enki is a set of guardrails for a cooperative agent, 
 - **Rules that are only instructions:** the fix-brief style, browser etiquette such as reusing the empty tab, data handling in tests, and "local network only".
 - **Blindness has the same limit.** A script, or a path built from variables, can still read the coder's files, and it needs a git repo to know what changed. Tests also see behaviour by running the code, which is the point.
 - **Paths built from variables aren't judged.** A write to `$DIR/file`, or after `cd "$DIR"`, passes the path rules, so agents can use scratch folders freely. Deletes through variables are still refused.
-- **`.enki/config.json` is trusted.** Enki runs `devServer.start` and `devServer.stop` outside the hooks, and the orchestrator can edit that file, because it records what it learns there. So can you, from the dashboard's settings page, including the database commands. Review changes to it the way you'd review a script.
+- **`.enki-pi/config.json` is trusted.** Enki runs `devServer.start` and `devServer.stop` outside the hooks, and the orchestrator can edit that file, because it records what it learns there. So can you, from the dashboard's settings page, including the database commands. Review changes to it the way you'd review a script.
 - **Workers can't be stopped from reading non-secret files** outside their task. Reading is unrestricted apart from secrets.
 - **A stored secret can still be seen** in pi's own session files, in what a page shows, and in files a Bash command writes. Enki keeps it out of its own logs and refuses file-tool writes; a value pasted into chat is in that session's file.
 

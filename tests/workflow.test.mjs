@@ -334,7 +334,7 @@ function blindProject() {
   mkdirSync(join(project.root, 'web/tests'))
   project.write(join(project.root, 'web/src/old.js'), 'old\n')
   project.write(join(project.root, 'web/src/users.js'), 'mine\n')
-  project.write(join(project.root, '.gitignore'), '.enki/tasks/\nnode_modules\n')
+  project.write(join(project.root, '.gitignore'), '.enki-pi/tasks/\nnode_modules\n')
   project.git('init', '-q')
   project.git('add', '-A')
   project.git('commit', '-qm', 'init')

@@ -41,6 +41,8 @@ export default function (pi: ExtensionAPI) {
 
   // Worked out each turn, so a task bound or finished mid-session shows up without a restart.
   pi.on('before_agent_start', (event, ctx) => {
+    // A worker with no model of its own runs on the one the user is chatting with: the enki commands started from here read it.
+    if (!step && ctx.model) process.env.ENKI_ORCHESTRATOR_MODEL = `${ctx.model.provider}/${ctx.model.id}`
     let prompt: string | null = null
     try {
       prompt = orchestratorPrompt({ cwd: ctx.cwd })
@@ -80,7 +82,7 @@ export default function (pi: ExtensionAPI) {
       })),
   } as never)
 
-  // Setup is code: the command creates .enki/, then the model looks at the project and asks what it can't tell.
+  // Setup is code: the command creates .enki-pi/, then the model looks at the project and asks what it can't tell.
   pi.registerCommand('enki-init', {
     description: 'Set up Enki in this project',
     handler: async (_args, ctx) => {
@@ -95,7 +97,7 @@ export default function (pi: ExtensionAPI) {
     description: 'Start an Enki task: /enki-task <what you want changed>',
     handler: async (args, ctx) => {
       const root = findProjectRoot(ctx.cwd)
-      if (!root) return ctx.ui.notify('Not an Enki project (no .enki/config.json). Run /enki-init first.', 'error')
+      if (!root) return ctx.ui.notify('Not an Enki project (no .enki-pi/config.json). Run /enki-init first.', 'error')
       if (args.trim()) savePendingRequest(loadProjectConfig(root).id, args)
       pi.sendUserMessage(`/skill:enki-task ${args}`.trim(), { expandPromptTemplates: true })
     },
@@ -104,7 +106,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand('enki-resume', {
     description: 'Resume an Enki task: /enki-resume <slug>',
     handler: async (args, ctx) => {
-      if (!findProjectRoot(ctx.cwd)) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
+      if (!findProjectRoot(ctx.cwd)) return ctx.ui.notify('Not an Enki project (no .enki-pi/config.json).', 'error')
       pi.sendUserMessage(`/skill:enki-resume ${args}`.trim(), { expandPromptTemplates: true })
     },
   })
@@ -114,7 +116,7 @@ export default function (pi: ExtensionAPI) {
     description: 'Review and approve the spec or plan that waits for you',
     handler: async (_args, ctx) => {
       const root = findProjectRoot(ctx.cwd)
-      if (!root) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
+      if (!root) return ctx.ui.notify('Not an Enki project (no .enki-pi/config.json).', 'error')
       const found = waitingDocument({ root })
       if (typeof found === 'string') return ctx.ui.notify(found, 'warning')
       const result = await present({ root, kind: found.kind, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, kit: ctx.mode === 'tui' ? await import('@earendil-works/pi-tui') : null })
@@ -127,7 +129,7 @@ export default function (pi: ExtensionAPI) {
     description: 'Show the state of the current Enki task',
     handler: async (_args, ctx) => {
       const root = findProjectRoot(ctx.cwd)
-      if (!root) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
+      if (!root) return ctx.ui.notify('Not an Enki project (no .enki-pi/config.json).', 'error')
       try {
         ctx.ui.notify(await status({ root }), 'info')
       } catch (error) {

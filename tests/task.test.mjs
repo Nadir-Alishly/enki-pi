@@ -70,6 +70,16 @@ test('workers launch as pi with their model, thinking level, tools and session f
   assert.ok(!scout.includes('--model') && !coder.includes('--model'), 'no model set: the user\'s pi default runs')
 })
 
+test('an agent with no model runs on the chat model, unless the user picked one for it', () => {
+  const project = makeProject()
+  mkdirSync(project.env.ENKI_HOME, { recursive: true })
+  writeFileSync(join(project.env.ENKI_HOME, 'models.json'), JSON.stringify({ planner: 'other/picked' }))
+  project.env.ENKI_ORCHESTRATOR_MODEL = 'some/chat'
+  started(project)
+  const model = name => launch(project, name)[launch(project, name).indexOf('--model') + 1]
+  assert.deepEqual([model('scout-demo'), model('planner-demo')], ['some/chat', 'other/picked'])
+})
+
 test('a step\'s model comes from the workflow', () => {
   const project = started(makeProject({ steps: { scout: { model: 'custom-model' } } }))
   const scout = launch(project, 'scout-demo')
@@ -78,7 +88,7 @@ test('a step\'s model comes from the workflow', () => {
 
 test('the role file carries the QA browser notes and playbook sections', () => {
   const project = makeProject()
-  writeFileSync(join(project.root, '.enki/playbook.md'), '## All\n\nShared rule XYZ.\n\n## QA\n\nQA rule ABC.\n\n## Coder\n\nCoder rule.\n')
+  writeFileSync(join(project.root, '.enki-pi/playbook.md'), '## All\n\nShared rule XYZ.\n\n## QA\n\nQA rule ABC.\n\n## Coder\n\nCoder rule.\n')
   approved(project)
   project.enki(['team', 'start'])
   const qa = readFileSync(join(project.taskDir('demo'), 'role-qa.md'), 'utf8')
@@ -189,7 +199,7 @@ test('the planner’s questions go to the user through the orchestrator, and it 
 
 test('the planner learns the workflow from its graph: never from its description, which agents can’t read', () => {
   const project = makeProject()
-  mkdirSync(join(project.root, '.enki/workflows'), { recursive: true })
+  mkdirSync(join(project.root, '.enki-pi/workflows'), { recursive: true })
   const full = JSON.parse(readFileSync(join(import.meta.dirname, '../templates/workflows/full.json'), 'utf8'))
   // A Full that lost its tester, QA and reviewer, still described as the whole team.
   const lean = {
@@ -199,7 +209,7 @@ test('the planner learns the workflow from its graph: never from its description
     nodes: full.nodes.filter(node => !['tester', 'qa', 'reviewer'].includes(node.id)),
     edges: [...full.edges.filter(edge => ['start', 'scout', 'spec-writer', 'spec-approval', 'planner', 'approval'].includes(edge.from)).map(edge => (edge.from === 'approval' && edge.on === 'approved' ? { ...edge, to: 'coder' } : edge)), { from: 'coder', on: 'done', to: 'verify' }, { from: 'verify', on: 'pass', to: 'end' }],
   }
-  writeFileSync(join(project.root, '.enki/workflows/lean.json'), JSON.stringify(lean))
+  writeFileSync(join(project.root, '.enki-pi/workflows/lean.json'), JSON.stringify(lean))
   project.enki(['task', 'new', 'demo', '--workflow', 'lean'])
   assert.equal(JSON.parse(readFileSync(join(project.taskDir('demo'), 'workflow.json'), 'utf8')).description, undefined, 'the task’s copy has no description')
   project.specApproved()
@@ -713,7 +723,7 @@ test('init creates the project skeleton and is safe to rerun', () => {
   writeFileSync(join(project.root, 'marker'), '')
   const run = () => project.enki(['init'])
   assert.match(run().out, /Already initialized|Created/)
-  assert.ok(existsSync(join(project.root, '.enki/playbook.md')))
+  assert.ok(existsSync(join(project.root, '.enki-pi/playbook.md')))
   assert.ok(!existsSync(fresh))
   assert.match(run().out, /Already initialized/)
 })

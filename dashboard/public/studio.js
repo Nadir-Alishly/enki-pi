@@ -891,7 +891,7 @@ export function createStudio({ h, getJson, postJson, learnRoles, roleOf, library
         const model = h(
           'select',
           { class: 'input select', disabled: !can },
-          h('option', { value: '' }, `The agent’s: ${info?.model ? labelOf(info.model) : 'your default model'}`),
+          h('option', { value: '' }, `The agent’s: ${info?.model ? labelOf(info.model) : 'your chat model'}`),
           models.map(item => h('option', { value: item.id, selected: item.id === node.model }, item.label ?? item.id)),
           node.model && !models.some(item => item.id === node.model) && h('option', { value: node.model, selected: true }, node.model),
         )

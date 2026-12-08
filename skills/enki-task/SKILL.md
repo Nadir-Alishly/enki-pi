@@ -16,7 +16,7 @@ Every task starts here. You carry messages: the user's words to the team, the sp
    - If it refuses (uncommitted changes, no commits, a missing or out-of-date branch, an existing branch, a branch checked out elsewhere, an open task), tell the user exactly what it said: committing, pulling and switching branches are theirs to do.
    - If it exits 3, a folder trust prompt is waiting: ask the user whether to trust the folder, and if they agree, run `enki answer <step> trust`, then `enki start <step>`.
 3. Write the user's request to `<task folder>/request.md`, in their own words: what they asked for, and anything they pointed to (files, links, screenshots). Add nothing of your own: no approach, no assumptions, no plan.
-4. Run `enki status`, and note each affected repo's memory at the `Memory for <repo>` path it gives: its codebase map in `map/` (the root, `map/README.md`, is in every worker's `rules.md`), or its `notes.md` in a repo without one. A project that hasn't run `enki migrate` keeps its notes in `.enki/notes/<repo>.md`. To build a repo's first map, the user starts a task with `--workflow map`.
+4. Run `enki status`, and note each affected repo's memory at the `Memory for <repo>` path it gives: its codebase map in `map/` (the root, `map/README.md`, is in every worker's `rules.md`), or its `notes.md` in a repo without one. A project that hasn't run `enki migrate` keeps its notes in `.enki-pi/notes/<repo>.md`. To build a repo's first map, the user starts a task with `--workflow map`.
 
 ## 2. Run the steps before the plan
 
@@ -27,7 +27,7 @@ Repeat until the plan waits for approval. On the way, the spec waits for approva
    - **Scout:** point to `request.md` and the map areas that matter (or the notes), and ask what the plan will need to know. Follow-up questions go to the scout the same way. Don't explore yourself beyond small, targeted reads.
    - **Spec writer:** point to `request.md`, the scout's report and the map areas that matter (or the notes). Its instructions say what a spec holds: don't add your own, and don't suggest an approach.
    - **Planner:** point to the scout's report and the map areas that matter (or the notes). Enki adds `request.md` and the approved `spec.md`, the task's workflow and the others it could switch to, read from their graphs. Its instructions say what a plan holds: don't add your own.
-3. When the scout reports, check what it learned about starting and testing the system. If the commands, URL or port are missing or wrong, correct them in the repo's `repo.json` in the task's memory (or in `.enki/config.json` for an unmigrated project): `test`, `lint`, `url` (with the main port, never `{port}`: enki puts each task's own port in it), `testGlobs`, `devServer.start`, and `devServer.stop` if the server runs in the background. Add the details to the map's root (or the notes), and run `enki validate`.
+3. When the scout reports, check what it learned about starting and testing the system. If the commands, URL or port are missing or wrong, correct them in the repo's `repo.json` in the task's memory (or in `.enki-pi/config.json` for an unmigrated project): `test`, `lint`, `url` (with the main port, never `{port}`: enki puts each task's own port in it), `testGlobs`, `devServer.start`, and `devServer.stop` if the server runs in the background. Add the details to the map's root (or the notes), and run `enki validate`.
 
 ## 3. Relay the questions
 

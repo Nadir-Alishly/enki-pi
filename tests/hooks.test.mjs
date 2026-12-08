@@ -92,7 +92,7 @@ test('workers are held to their role, and denials land in the event log', () => 
   const source = join(project.root, 'web/src/a.js')
   assert.equal(decision(project.hook('pre-tool-use', write(source), as('scout'))), 'deny')
   assert.equal(decision(project.hook('pre-tool-use', write(source), as('tester'))), 'deny')
-  assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, '.enki/notes/web.md')), as('coder'))), 'deny')
+  assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, '.enki-pi/notes/web.md')), as('coder'))), 'deny')
   assert.equal(decision(project.hook('pre-tool-use', write(source), as('coder'))), null)
   const denials = project.events('demo').filter(event => event.type === 'policy.denied')
   assert.equal(denials.length, 3)
@@ -152,7 +152,7 @@ test('a worker whose state file is unreadable fails closed', () => {
 
 test('a broken config refuses work but stays fixable', () => {
   const project = makeProject()
-  const path = join(project.root, '.enki/config.json')
+  const path = join(project.root, '.enki-pi/config.json')
   writeFileSync(path, '{ broken')
   assert.match(context(project.hook('session-start', { source: 'startup' })), /invalid/)
   assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web/src/a.js')))), 'deny')

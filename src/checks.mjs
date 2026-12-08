@@ -50,7 +50,7 @@ export function snapshotTree(repos) {
 
 /**
  * What changed between two snapshots, as `{ repo, path, test }` with `path` relative to the repo,
- * leaving out each repo's own .enki folder. `test` marks a file matching the repo's test globs.
+ * leaving out each repo's own .enki-pi folder. `test` marks a file matching the repo's test globs.
  */
 export function treeChanges(repos, before = {}, after = {}) {
   const changes = []
@@ -59,7 +59,7 @@ export function treeChanges(repos, before = {}, after = {}) {
     const repo = repos.find(item => file.startsWith(item.workdir + sep))
     if (!repo) continue
     const path = relative(repo.workdir, file).split(sep).join('/')
-    if (path === '.enki' || path.startsWith('.enki/')) continue
+    if (path === '.enki-pi' || path.startsWith('.enki-pi/')) continue
     changes.push({ repo: repo.name, path, test: matchesGlobs(path, repo.testGlobs ?? []) })
   }
   return changes.sort((a, b) => `${a.repo}/${a.path}`.localeCompare(`${b.repo}/${b.path}`))
@@ -69,8 +69,8 @@ export function treeChanges(repos, before = {}, after = {}) {
 export function changedSource(repos, snapshot) {
   const changed = []
   for (const repo of repos) {
-    // Only the repo's own .enki folder: the worktree itself lives under the project's.
-    const enkiDir = join(repo.workdir, '.enki') + sep
+    // Only the repo's own .enki-pi folder: the worktree itself lives under the project's.
+    const enkiDir = join(repo.workdir, '.enki-pi') + sep
     for (const path of dirtyFiles(repo.workdir)) {
       if (path.startsWith(enkiDir)) continue
       if (matchesGlobs(relative(repo.workdir, path).split(sep).join('/'), repo.testGlobs ?? [])) continue

@@ -70,7 +70,7 @@ export function allocatePorts({ taskDir, names, from, to }) {
         if (registry[port] || Object.values(ports).includes(port)) continue
         if (await isFree(port)) found = port
       }
-      if (found === null) throw new Error(`No free port between ${from} and ${to}. Widen ports.from and ports.to in .enki/config.json.`)
+      if (found === null) throw new Error(`No free port between ${from} and ${to}. Widen ports.from and ports.to in .enki-pi/config.json.`)
       ports[name] = found
       registry[found] = { taskDir, name, at: new Date().toISOString() }
     }

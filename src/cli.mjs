@@ -98,7 +98,7 @@ const OPTIONS = {
 
 function requireRoot() {
   const root = process.env.ENKI_PROJECT || findProjectRoot()
-  if (!root) throw new EnkiError('This is not an enki project: no .enki/config.json here or above. Run /enki-init.')
+  if (!root) throw new EnkiError('This is not an enki project: no .enki-pi/config.json here or above. Run /enki-init.')
   return root
 }
 
@@ -145,12 +145,12 @@ async function doctor() {
   const loaded = process.env.ENKI_DEV_PLUGIN_DIR || installedPackages().some(item => resolve(item.root) === pluginRoot)
   add(Boolean(loaded), 'Enki installed in pi', loaded ? '' : 'run: pi install git:github.com/Nadir-Alishly/enki, so workers load the extension')
   const root = process.env.ENKI_PROJECT || findProjectRoot()
-  if (!root) add(false, 'Project config', 'no .enki/config.json: run /enki-init')
+  if (!root) add(false, 'Project config', 'no .enki-pi/config.json: run /enki-init')
   else {
     try {
       const config = loadProjectConfig(root)
-      add(config.repos.length > 0, `Project config: ${config.repos.length} repo(s)`, config.repos.length > 0 ? '' : 'add repos to .enki/config.json')
-      const migrated = JSON.parse(readFileSync(join(root, '.enki', 'config.json'), 'utf8')).memory !== undefined
+      add(config.repos.length > 0, `Project config: ${config.repos.length} repo(s)`, config.repos.length > 0 ? '' : 'add repos to .enki-pi/config.json')
+      const migrated = JSON.parse(readFileSync(join(root, '.enki-pi', 'config.json'), 'utf8')).memory !== undefined
       add(migrated, migrated ? `Memory: ${config.memory}` : 'Memory', migrated ? '' : 'old shared layout: run enki migrate --memory repo, or private for team repos')
       for (const warning of task.portWarnings(config)) console.log(warning)
       if (migrated) {

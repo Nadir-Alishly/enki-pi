@@ -94,7 +94,7 @@ test('saving refuses a file that changed since it was read, and writes otherwise
   assert.equal(first.invalid, null)
   const saved = saveSettings(target, { base: first.hash, changes: { 'timeouts.coder': 45 } })
   assert.notEqual(saved.hash, first.hash)
-  const path = join(project.root, '.enki/config.json')
+  const path = join(project.root, '.enki-pi/config.json')
   assert.equal(JSON.parse(readFileSync(path, 'utf8')).timeouts.coder, 2700000)
   assert.throws(() => saveSettings(target, { base: first.hash, changes: { maxFixRounds: 1 } }), error => error.status === 409)
   writeFileSync(path, '{"id": "proj1", "maxFixRounds": "lots"}')

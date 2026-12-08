@@ -43,7 +43,7 @@ export function projects() {
     return []
   }
   return Object.entries(registry)
-    .filter(([, entry]) => existsSync(join(entry.root, '.enki', 'config.json')))
+    .filter(([, entry]) => existsSync(join(entry.root, '.enki-pi', 'config.json')))
     .map(([id, entry]) => ({ id, root: entry.root, name: basename(entry.root), lastUsedAt: entry.lastUsedAt }))
     .sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? ''))
 }

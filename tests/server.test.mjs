@@ -70,7 +70,7 @@ test('a learned command in config lets the team start', async t => {
   t.after(() => stop(project))
   project.approve()
   assert.notEqual(project.enki(['team', 'start']).code, 0)
-  const path = join(project.root, '.enki/config.json')
+  const path = join(project.root, '.enki-pi/config.json')
   const config = JSON.parse(readFileSync(path, 'utf8'))
   config.repos[0].devServer.start = serve(port)
   project.write(path, JSON.stringify(config))
@@ -250,7 +250,7 @@ test('a background server with no stop command says how to fix it', async t => {
 test('a failing stop command is reported, and the server still stops if closing its tab was enough', async t => {
   const { project, port } = await setup({ stop: 'exit 3' })
   t.after(() => stop(project))
-  const path = join(project.root, '.enki/config.json')
+  const path = join(project.root, '.enki-pi/config.json')
   const config = JSON.parse(readFileSync(path, 'utf8'))
   config.repos[0].devServer.start = serve(port)
   project.write(path, JSON.stringify(config))

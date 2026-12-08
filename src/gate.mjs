@@ -22,9 +22,9 @@ export function locate(cwd, env = process.env) {
 /** A broken config must stay fixable: refusing everything would lock the user out of the fix. */
 function repairsConfig({ tool, input }) {
   const path = input.file_path
-  if (path && basename(path) === 'config.json' && basename(dirname(path)) === '.enki') return true
-  // A repo's settings live in its memory's repo.json: in <repo>/.enki, or a private memory checkout.
-  if (path && basename(path) === 'repo.json' && (basename(dirname(path)) === '.enki' || basename(dirname(path)).endsWith('.memory'))) return true
+  if (path && basename(path) === 'config.json' && basename(dirname(path)) === '.enki-pi') return true
+  // A repo's settings live in its memory's repo.json: in <repo>/.enki-pi, or a private memory checkout.
+  if (path && basename(path) === 'repo.json' && (basename(dirname(path)) === '.enki-pi' || basename(dirname(path)).endsWith('.memory'))) return true
   return tool === 'Bash' && /^enki\s+(validate|doctor)\b/.test(input.command ?? '')
 }
 

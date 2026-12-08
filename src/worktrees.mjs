@@ -19,15 +19,15 @@ export function git(cwd, args, { allowFail = false } = {}) {
   }
 }
 
-export const worktreesDir = root => join(root, '.enki', 'worktrees')
-const ROOT_MEMORY = new Set(['.enki/notes.md', '.enki/repo.json', '.enki/playbook.md'])
+export const worktreesDir = root => join(root, '.enki-pi', 'worktrees')
+const ROOT_MEMORY = new Set(['.enki-pi/notes.md', '.enki-pi/repo.json', '.enki-pi/playbook.md'])
 
 /** Groups the task's repos by the git repository they live in. One worktree per repository. */
 function repositories(repos) {
   const groups = new Map()
   for (const repo of repos) {
     const top = git(repo.workdir, ['rev-parse', '--show-toplevel'], { allowFail: true })
-    if (!top) throw new WorktreeError(`${repo.name} isn't in a git repository. Worktrees need git: run git init and commit, or set "worktrees": false in .enki/config.json.`)
+    if (!top) throw new WorktreeError(`${repo.name} isn't in a git repository. Worktrees need git: run git init and commit, or set "worktrees": false in .enki-pi/config.json.`)
     if (!groups.has(top)) groups.set(top, [])
     groups.get(top).push(repo)
   }
@@ -53,7 +53,7 @@ const behindBy = (top, branch) => Number(git(top, ['rev-list', '--count', `${bra
  */
 export function checkRepositories({ root, repos, branch, from, on = null }) {
   const groups = repositories(repos)
-  const enkiDir = join(root, '.enki')
+  const enkiDir = join(root, '.enki-pi')
   if (on && ![...groups.keys()].some(top => branchExists(top, on))) {
     throw new WorktreeError(`No branch "${on}" in ${[...groups.values()].flat().map(repo => repo.name).join(', ')}.`)
   }
@@ -82,8 +82,8 @@ export function checkRepositories({ root, repos, branch, from, on = null }) {
         .split('\n')
         .filter(Boolean)
         .map(line => line.slice(3))
-        // .enki is enki's own, apart from a root repo's memory files, which the task would start without.
-        .filter(path => !(join(top, path).startsWith(enkiDir + sep) || join(top, path) === enkiDir) || ROOT_MEMORY.has(relative(root, join(top, path))) || relative(root, join(top, path)).startsWith('.enki/map/'))
+        // .enki-pi is enki's own, apart from a root repo's memory files, which the task would start without.
+        .filter(path => !(join(top, path).startsWith(enkiDir + sep) || join(top, path) === enkiDir) || ROOT_MEMORY.has(relative(root, join(top, path))) || relative(root, join(top, path)).startsWith('.enki-pi/map/'))
       if (dirty.length > 0) {
         const shown = dirty.slice(0, 10).join(', ') + (dirty.length > 10 ? `, and ${dirty.length - 10} more` : '')
         throw new WorktreeError(`${name} has uncommitted changes on ${start}, and a task starts from its last commit. Commit or stash them first: ${shown}`)
@@ -99,7 +99,7 @@ export function checkRepositories({ root, repos, branch, from, on = null }) {
 
 /** Keeps git, and the user's git status, away from enki's worktrees. */
 function ignoreWorktrees(root) {
-  const path = join(root, '.enki', '.gitignore')
+  const path = join(root, '.enki-pi', '.gitignore')
   const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []
   if (!lines.includes('worktrees/')) writeFileSync(path, `${[...lines.filter(Boolean), 'worktrees/'].join('\n')}\n`)
 }

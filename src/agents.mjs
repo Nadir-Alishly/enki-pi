@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { EFFORTS, SKILL_NAME } from './config.mjs'
 import { pluginRoot } from './paths.mjs'
 import { parseSkill } from './skills.mjs'
-import { enkiHome } from './state.mjs'
+import { enkiHome, writeJsonAtomic } from './state.mjs'
 
 /** What a role may write: only its own reports, test files only, code but not tests, both, or only the task's codebase map. */
 export const WRITE_LEVELS = ['none', 'tests', 'code', 'all', 'map']
@@ -175,11 +175,29 @@ export function roleSources() {
 }
 
 /** A project folder of agents from before agents moved to the library only. */
-export const projectAgentsDir = root => (root ? join(root, '.enki', 'roles') : null)
+export const projectAgentsDir = root => (root ? join(root, '.enki-pi', 'roles') : null)
+
+// Enki's own agents can't be edited, but the user picks what each runs on: { "<agent>": "<provider>/<model>" }.
+const modelsFile = () => join(enkiHome(), 'models.json')
+function agentModels() {
+  try {
+    return JSON.parse(readFileSync(modelsFile(), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+/** `model` null goes back to the default. */
+export function setAgentModel(id, model) {
+  const { [id]: _, ...others } = agentModels()
+  mkdirSync(enkiHome(), { recursive: true })
+  writeJsonAtomic(modelsFile(), model ? { ...others, [id]: model } : others)
+}
 
 /** Every agent there is, by id. A broken one is reported, not loaded, and enki's own can't be replaced. */
 export function loadRoles(root, { problems = [] } = {}) {
   const roles = new Map()
+  const picked = agentModels()
   for (const { source, dir } of roleSources()) {
     for (const folder of roleFolders(dir)) {
       try {
@@ -188,6 +206,7 @@ export function loadRoles(root, { problems = [] } = {}) {
         if (source !== 'builtin' && roles.get(role.id)?.source === 'builtin') {
           throw new RoleError([`"${role.id}" is one of enki's own agents, which can't be replaced: copy it under a new id`], `agent in ${folder.dir}`)
         }
+        if (source === 'builtin' && picked[role.id]) role.model = picked[role.id]
         roles.set(role.id, role)
       } catch (error) {
         if (!(error instanceof RoleError)) throw error

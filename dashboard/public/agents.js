@@ -150,7 +150,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
       h('span', { class: 'libcard2__id' }, `${agent.id} · ${s.data.types[agent.type]?.name ?? agent.type}`),
       h('span', { class: 'libcard2__text' }, ruleOf(agent.capabilities)),
       h('ul', { class: 'libcard2__list', 'aria-label': 'Outcomes' }, agent.outcomes.map(outcome => h('li', { class: 'libcard2__out', title: outcome.description ?? '' }, outcome.id))),
-      h('span', { class: 'libcard2__text' }, `Runs on ${agent.model ? modelLabel(s, agent.model) : 'your default model'} · ${EFFORT_WORDS[agent.effort ?? 'high'] ?? agent.effort}`),
+      h('span', { class: 'libcard2__text' }, `Runs on ${agent.model ? modelLabel(s, agent.model) : 'your chat model'} · ${EFFORT_WORDS[agent.effort ?? 'high'] ?? agent.effort}`),
       h(
         'span',
         { class: 'libcard2__text' },
@@ -237,7 +237,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
           h('div', { class: 'libpage__title' }, h('div', { class: 'libpage__crumbs' }, `${s.name} / Library`), h('h1', {}, 'Agents')),
           h('a', { class: 'btn btn--primary btn--add', href: newAgentHref(s.project) }, icon.plus(), 'New agent'),
         ),
-        h('div', { class: 'libpage__note', role: 'note' }, 'An agent is what a workflow step runs: its instructions, what enki lets it change, and the outcomes it reports. Agents live in your library, for every project. Enki’s own are read-only: duplicate one to change it. A project gives an agent another model, effort or skills on its workflow’s steps, in the studio.'),
+        h('div', { class: 'libpage__note', role: 'note' }, 'An agent is what a workflow step runs: its instructions, what enki lets it change, and the outcomes it reports. Agents live in your library, for every project. Of enki’s own you can change only the model: duplicate one to change more. A project gives an agent another model, effort or skills on its workflow’s steps, in the studio.'),
         s.ui.msg && (s.ui.msg.kind === 'danger' ? errMessage(s.ui.msg.text, clear) : okMessage(s.ui.msg.text, clear)),
       ),
       h(
@@ -520,8 +520,20 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
   function defaults(s, e, errs) {
     const a = e.draft.agent
     const ro = readOnly(e)
-    const model = h('select', { id: 'ad-model', class: 'ainput select', disabled: ro }, h('option', { value: '' }, 'Enki’s default (Sonnet 5.5)'), s.data.models.map(item => h('option', { value: item.id, selected: item.id === a.model }, item.label ?? item.id)), a.model && !s.data.models.some(item => item.id === a.model) && h('option', { value: a.model, selected: true }, a.model))
-    model.addEventListener('change', () => change(s, e, d => { if (model.value) d.agent.model = model.value; else delete d.agent.model }))
+    const model = h('select', { id: 'ad-model', class: 'ainput select' }, h('option', { value: '' }, 'The model you are chatting with'), s.data.models.map(item => h('option', { value: item.id, selected: item.id === a.model }, item.label ?? item.id)), a.model && !s.data.models.some(item => item.id === a.model) && h('option', { value: a.model, selected: true }, a.model))
+    model.addEventListener('change', async () => {
+      const set = d => { if (model.value) d.agent.model = model.value; else delete d.agent.model }
+      if (!ro) return change(s, e, set)
+      // Enki's own agents have no Save: their model, the one thing to change, is stored as it's picked.
+      const done = await act(s, { action: 'model', id: a.id, model: model.value || null })
+      e.ui.serverErr = done.error ?? null
+      e.ui.msg = done.error ? null : `Saved. ${a.name} uses it from the next task.`
+      if (!done.error) {
+        set(e.draft)
+        await load(s)
+      }
+      renderEditor(s, e)
+    })
     const effort = h('select', { id: 'ad-effort', class: 'ainput select', disabled: ro }, h('option', { value: '' }, 'High (default)'), s.data.efforts.map(item => h('option', { value: item, selected: item === a.effort }, (EFFORT_WORDS[item] ?? item).replace(/^./, c => c.toUpperCase()))))
     effort.addEventListener('change', () => change(s, e, d => { if (effort.value) d.agent.effort = effort.value; else delete d.agent.effort }))
     const minutes = e.ui.timeout ?? (a.timeout ? String(Math.round(a.timeout / 60000)) : '')
@@ -692,7 +704,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
             h('span', {}, h('strong', {}, `Remove ${a.name}?`), ' ', e.usedBy.length ? `Workflows use it (${e.usedBy.map(item => item.name).join(', ')}): take it out of them first.` : 'No workflow uses it. This can’t be undone.'),
             h('span', {}, h('button', { class: 'btn btn--secondary', type: 'button', onClick: () => { e.ui.confirmRemove = false; renderEditor(s, e) } }, 'Keep it'), h('button', { class: 'btn btn--fill-danger', type: 'button', disabled: e.usedBy.length > 0, onClick: () => remove(s, e) }, 'Remove agent')),
           ),
-        ro && h('div', { class: 'ronote', role: 'note' }, h('span', {}, h('strong', {}, 'Enki’s own agent.'), ' You can read it, but not change it. Duplicate it to make your own.'), h('button', { class: 'btn btn--primary', type: 'button', onClick: () => askDuplicate(s, a, true, () => renderEditor(s, e)) }, 'Duplicate and edit')),
+        ro && h('div', { class: 'ronote', role: 'note' }, h('span', {}, h('strong', {}, 'Enki’s own agent.'), ' Only its model can be changed. Duplicate it to change anything else.'), h('button', { class: 'btn btn--primary', type: 'button', onClick: () => askDuplicate(s, a, true, () => renderEditor(s, e)) }, 'Duplicate and edit')),
         dupBar(s, { ...a, id: savedId }, () => renderEditor(s, e), true),
         e.ui.msg && h('div', { class: 'msgbar msgbar--info', role: 'status' }, h('span', {}, e.ui.msg)),
         e.ui.savedAt && !dirty(e) && h('div', { class: 'msgbar msgbar--ok', role: 'status' }, icon.check(), h('span', {}, h('strong', {}, 'Saved'), ` at ${e.ui.savedAt}. Steps that run this agent use it from the next task.`)),

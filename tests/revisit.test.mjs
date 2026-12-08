@@ -12,7 +12,7 @@ function ready({ git = true } = {}) {
     repos: [{ path: 'web', test: ['test -f ok.flag'], url: 'http://localhost:4321', testGlobs: ['tests/**'], devServer: { managedBy: 'user' } }],
   })
   // A git repo, so enki can tell what changed.
-  if (git) project.write(join(project.root, '.gitignore'), '.enki/tasks/\nnode_modules\nok.flag\n')
+  if (git) project.write(join(project.root, '.gitignore'), '.enki-pi/tasks/\nnode_modules\nok.flag\n')
   project.write(join(project.root, 'web/src/app.js'), 'app\n')
   if (git) {
     project.git('init', '-q')

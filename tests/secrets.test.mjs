@@ -23,7 +23,7 @@ test('a secret is stored outside the repo for the user only, read by name, and s
   const set = project.enki(['secret', 'set', 'qa-password', VALUE])
   assert.equal(set.code, 0, set.err)
   assert.doesNotMatch(set.out, new RegExp(VALUE))
-  const id = JSON.parse(readFileSync(join(project.root, '.enki', 'config.json'), 'utf8')).id
+  const id = JSON.parse(readFileSync(join(project.root, '.enki-pi', 'config.json'), 'utf8')).id
   const file = join(project.env.ENKI_HOME, 'secrets', `${id}.json`)
   assert.equal(statSync(file).mode & 0o777, 0o600)
   assert.equal(project.enki(['secret', 'list']).out.trim(), 'qa-password')

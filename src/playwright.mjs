@@ -60,7 +60,7 @@ export function playwrightProblem(config) {
   }
   const browser = findBrowser(config)
   if (browser?.kind === 'missing') return `browser.executable doesn't exist: ${browser.path}`
-  if (!browser) return `No Chrome or Chromium was found. Ask the user, then run: enki playwright install --browser (downloads Chromium, ${BROWSER_SIZE}), or set browser.executable in .enki/config.json`
+  if (!browser) return `No Chrome or Chromium was found. Ask the user, then run: enki playwright install --browser (downloads Chromium, ${BROWSER_SIZE}), or set browser.executable in .enki-pi/config.json`
   return null
 }
 

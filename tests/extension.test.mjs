@@ -71,7 +71,7 @@ test('/enki-task with no request sends only the skill, and outside a project it 
   }
 })
 
-test('/enki-init creates .enki, then hands the project to the model', () => {
+test('/enki-init creates .enki-pi, then hands the project to the model', () => {
   const project = makeProject()
   const { commands, sent, notes, ctx, restore } = load(project)
   try {

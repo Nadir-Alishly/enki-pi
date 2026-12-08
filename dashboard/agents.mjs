@@ -3,7 +3,7 @@
 // src/library.mjs and the agent checks, so the page can never save what the CLI would refuse.
 import { readFileSync } from 'node:fs'
 import { EFFORTS, ROLES } from '../src/config.mjs'
-import { AGENT_TYPES, agentWarnings, loadRoles } from '../src/agents.mjs'
+import { AGENT_TYPES, agentWarnings, builtinRoles, loadRoles, setAgentModel } from '../src/agents.mjs'
 import { agentBreakage, agentMeta, agentTemplate, agentUsage, checkAgent, copyAgent, deleteAgent, exportAgent, importText, inspectAgentImport, LibraryError, saveAgent } from '../src/library.mjs'
 import { capabilityWords } from '../src/workflow.mjs'
 import { modelCatalog } from './models.mjs'
@@ -63,6 +63,11 @@ export function agentAction(project, body) {
         return saveAgent(project.root, { agent: body.agent, instructions: body.instructions, creating: body.creating === true })
       case 'copy':
         return { text: copyAgent(project.root, body.id, body.newId) }
+      case 'model':
+        if (!builtinRoles().has(body.id)) fail(400, 'Only enki’s own agents take a model this way')
+        if (body.model !== null && !/^\w[\w.:/@-]*$/.test(body.model ?? '')) fail(400, 'Not a model name')
+        setAgentModel(body.id, body.model)
+        return {}
       case 'delete':
         return { text: deleteAgent(project.root, body.id) }
       case 'inspect':

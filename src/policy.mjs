@@ -105,10 +105,10 @@ const taskMemoryFile = (ctx, path) =>
 
 /** Is `path` in the main tree's memory of one of the task's repos: a memory file, or its map? */
 const mainMemoryFile = (ctx, path) =>
-  (ctx.state?.repos ?? []).some(repo => repo.main && ((MEMORY_FILES.has(basename(path)) && dirname(path) === join(repo.main, '.enki')) || isInside(path, join(repo.main, '.enki', 'map'))))
+  (ctx.state?.repos ?? []).some(repo => repo.main && ((MEMORY_FILES.has(basename(path)) && dirname(path) === join(repo.main, '.enki-pi')) || isInside(path, join(repo.main, '.enki-pi', 'map'))))
 
 function orchestratorWrite(ctx, path) {
-  const enkiDir = join(ctx.root, '.enki')
+  const enkiDir = join(ctx.root, '.enki-pi')
   const home = homedir()
   // Its own task's memory, on the task's branch: the one place in a worktree it may write.
   if (taskMemoryFile(ctx, path)) return null
@@ -142,10 +142,10 @@ function workerWrite(ctx, path) {
     const maps = state.repos.filter(repo => repo.memoryDir).map(repo => join(repo.memoryDir, 'map'))
     return maps.some(dir => isInside(path, dir)) ? null : `The ${role} writes only the map${maps.length ? `, in ${maps.join(', ')}` : ''}. Put anything else in your report.`
   }
-  // A task's own worktree lives under .enki, and is the only part of it a worker may write.
-  if (isInside(path, join(ctx.root, '.enki')) && !repoFor(ctx, path)) {
-    if (state.slug && isInside(path, join(ctx.root, '.enki', 'worktrees', state.slug))) return 'Memory belongs to the orchestrator. Suggest changes in your report.'
-    return isInside(path, join(ctx.root, '.enki', 'worktrees'))
+  // A task's own worktree lives under .enki-pi, and is the only part of it a worker may write.
+  if (isInside(path, join(ctx.root, '.enki-pi')) && !repoFor(ctx, path)) {
+    if (state.slug && isInside(path, join(ctx.root, '.enki-pi', 'worktrees', state.slug))) return 'Memory belongs to the orchestrator. Suggest changes in your report.'
+    return isInside(path, join(ctx.root, '.enki-pi', 'worktrees'))
       ? 'That is another task\'s worktree.'
       : 'Notes, config and the playbook belong to the orchestrator. Suggest changes in your report.'
   }
@@ -155,7 +155,7 @@ function workerWrite(ctx, path) {
   const repo = repoFor(ctx, path)
   if (!repo) return 'This path is outside the repos of this task.'
   const inRepo = relative(repo.workdir, path).split(sep).join('/')
-  if (inRepo === '.enki' || inRepo.startsWith('.enki/')) return 'The repo\'s memory (notes, commands, playbook) belongs to the orchestrator. Suggest changes in your report.'
+  if (inRepo === '.enki-pi' || inRepo.startsWith('.enki-pi/')) return 'The repo\'s memory (notes, commands, playbook) belongs to the orchestrator. Suggest changes in your report.'
   const isTest = matchesGlobs(inRepo, repo.testGlobs ?? [])
 
   if (write === 'tests') {

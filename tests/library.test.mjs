@@ -24,9 +24,9 @@ function customProject(config = {}) {
   mkdirSync(agentDir, { recursive: true })
   writeFileSync(join(agentDir, 'agent.json'), JSON.stringify(docsRole))
   writeFileSync(join(agentDir, 'AGENT.md'), '---\nname: docs\ndescription: Reads the docs\n---\n\n# Docs reviewer\n\nCheck the docs explain the change.\n')
-  mkdirSync(join(project.root, '.enki/workflows'), { recursive: true })
+  mkdirSync(join(project.root, '.enki-pi/workflows'), { recursive: true })
   writeFileSync(
-    join(project.root, '.enki/workflows/docs-check.json'),
+    join(project.root, '.enki-pi/workflows/docs-check.json'),
     JSON.stringify({
       id: 'docs-check',
       name: 'Docs check',
@@ -72,7 +72,7 @@ test('a custom team runs a task end to end, and its own step reports its own out
   project.approve('# Plan\n\nTests: none\n\n1. [Coder] Do it\n2. [Docs] Check the docs\n3. [Orchestrator] Report\n')
   assert.equal(project.state('demo').workflowProblems, null)
   assert.equal(project.enki(['team', 'start']).code, 0)
-  // The workflow's own model for the docs step is passed on; the coder has none and gets pi's default.
+  // The workflow's own model for the docs step is passed on; the coder has none, and no chat model is known here.
   const launch = name => project.herdr.calls('agent', 'start', name)[0]
   const flag = (call, name) => call[call.indexOf(name) + 1]
   assert.deepEqual([flag(launch('docs-demo'), '--model'), flag(launch('docs-demo'), '--thinking')], ['claude-haiku-5-5', 'low'])
@@ -163,10 +163,10 @@ test('an import can’t replace enki’s own agents, or bring a broken workflow,
 test('copying and choosing workflows', () => {
   const project = customProject()
   assert.equal(project.enki(['workflow', 'copy', 'full', 'our-full', '--to', 'project']).code, 0)
-  assert.ok(existsSync(join(project.root, '.enki/workflows/our-full.json')))
+  assert.ok(existsSync(join(project.root, '.enki-pi/workflows/our-full.json')))
   assert.match(project.enki(['workflow', 'copy', 'full', 'our-full', '--to', 'project']).err, /already exists/)
   assert.equal(project.enki(['workflow', 'use', 'our-full']).code, 0)
-  assert.equal(JSON.parse(readFileSync(join(project.root, '.enki/config.json'), 'utf8')).workflow, 'our-full')
+  assert.equal(JSON.parse(readFileSync(join(project.root, '.enki-pi/config.json'), 'utf8')).workflow, 'our-full')
   assert.match(project.enki(['workflow', 'use', 'nope']).err, /No workflow "nope"/)
 })
 

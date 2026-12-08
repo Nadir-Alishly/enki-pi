@@ -6,7 +6,7 @@ import { EnkiError } from './task.mjs'
 
 const rootOf = cwd => {
   const root = findProjectRoot(cwd)
-  if (!root) throw new EnkiError('This is not an enki project: no .enki/config.json here or above.')
+  if (!root) throw new EnkiError('This is not an enki project: no .enki-pi/config.json here or above.')
   return root
 }
 

@@ -19,7 +19,7 @@ Reviewer findings and how each was resolved, or why not.
 Each time work went back (which step sent it, and why) and each hand-off to the orchestrator, with how it was resolved. `enki status` and the event log have the counts.
 
 ## Notes updated
-What changed in `.enki/notes/`.
+What changed in `.enki-pi/notes/`.
 
 ## Feedback
 Open issues, risks, follow-ups, anything needing a restart or manual check, suggestions.

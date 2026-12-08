@@ -1,4 +1,4 @@
-// Project discovery and config loading. Everything project-specific lives in .enki/config.json.
+// Project discovery and config loading. Everything project-specific lives in .enki-pi/config.json.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
@@ -76,18 +76,18 @@ export const SKILL_NAME = /^[A-Za-z0-9][\w.-]*(:[A-Za-z0-9][\w.-]*)?$/
 
 export class ConfigError extends Error {
   constructor(problems) {
-    super(`Invalid .enki/config.json:\n${problems.map(p => `  - ${p}`).join('\n')}`)
+    super(`Invalid .enki-pi/config.json:\n${problems.map(p => `  - ${p}`).join('\n')}`)
     this.problems = problems
   }
 }
 
-export const configPath = root => join(root, '.enki', 'config.json')
+export const configPath = root => join(root, '.enki-pi', 'config.json')
 
-/** Walks up from `start` to the nearest directory holding .enki/config.json. */
+/** Walks up from `start` to the nearest directory holding .enki-pi/config.json. */
 export function findProjectRoot(start = process.cwd()) {
   let dir = resolve(start)
   for (;;) {
-    if (existsSync(join(dir, '.enki', 'config.json'))) return realpathOr(dir)
+    if (existsSync(join(dir, '.enki-pi', 'config.json'))) return realpathOr(dir)
     const parent = dirname(dir)
     if (parent === dir) return null
     dir = parent
@@ -284,7 +284,7 @@ export function loadConfig(root, { repoJson } = {}) {
         problems.push(`${name}: repo.json must be an object`)
         return repo
       }
-      for (const key of ['path', 'name']) if (key in own) problems.push(`${name}: repo.json can't set "${key}", which belongs in .enki/config.json`)
+      for (const key of ['path', 'name']) if (key in own) problems.push(`${name}: repo.json can't set "${key}", which belongs in .enki-pi/config.json`)
       for (const key of Object.keys(own)) if (key in repo && !['path', 'name'].includes(key)) warnings.push(`repos[${index}].${key} is set in both config.json and ${name}'s repo.json. The repo's value is used.`)
       return { ...repo, ...own, path: repo.path, ...(repo.name ? { name: repo.name } : {}) }
     })
@@ -293,7 +293,7 @@ export function loadConfig(root, { repoJson } = {}) {
   validateConfig(raw)
   // Agents are set up once, in the library; a project tunes them on its workflow's steps.
   if (raw.team !== undefined) warnings.push('team is no longer used: set an agent\'s model, effort and skills on the dashboard\'s Agents page, or for this project on its workflow\'s steps in the studio.')
-  if (existsSync(join(root, '.enki', 'roles'))) warnings.push('.enki/roles is no longer read: agents live in your library (~/.enki-pi/library/agents). Move them there, or recreate them on the Agents page.')
+  if (existsSync(join(root, '.enki-pi', 'roles'))) warnings.push('.enki-pi/roles is no longer read: agents live in your library (~/.enki-pi/library/agents). Move them there, or recreate them on the Agents page.')
   if (raw.maxFixRounds !== undefined) warnings.push('maxFixRounds is no longer used: each loop in the workflow has its own limit ("max" on its edge).')
   return {
     ...DEFAULTS,

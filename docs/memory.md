@@ -43,13 +43,13 @@ Pick one mode per project. `/enki-init` asks, or run `enki migrate`:
 
 | | `repo` (default) | `private` |
 |---|---|---|
-| Where | `<repo>/.enki/`, committed with the code | `.enki/memory/<repo>/`, a local git repo, never pushed |
+| Where | `<repo>/.enki-pi/`, committed with the code | `.enki-pi/memory/<repo>/`, a local git repo, never pushed |
 | For | Your own repos, or teams that all use enki | Team repos where others don't use enki |
 | Follows merges | Exactly: git does it, including squashes, cherry-picks and reverts | By detection at each `enki task new` or `enki memory sync`: merges, fast-forwards, rebases, and squashes of enki's single commit |
 | Misses | Nothing | A squash mixed with other commits, and cherry-picks: run `enki memory merge <slug>`. Reverting code doesn't revert memory |
 | Backup | Pushed with the code | Only on this clone, unless you push the memory repo somewhere private |
 
-In private mode, `.enki/` is hidden from the team through your clone's `.git/info/exclude`, never a committed `.gitignore`. Memory branches mirror your code branches, and a memory conflict stops `enki memory sync` with a path to resolve it in.
+In private mode, `.enki-pi/` is hidden from the team through your clone's `.git/info/exclude`, never a committed `.gitignore`. Memory branches mirror your code branches, and a memory conflict stops `enki memory sync` with a path to resolve it in.
 
 With several repos, each has its own memory, and each follows its own merges.
 
