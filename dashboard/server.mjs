@@ -1,6 +1,6 @@
 // The dashboard server. One per machine, owned by no session: enki starts it when it's down,
 // and it exits by itself after a while with nothing open. It changes nothing but its own cache,
-// its own record in ~/.enki/dashboard.json, and a project's config.json when its settings page saves.
+// its own record in ~/.enki-pi/dashboard.json, and a project's config.json when its settings page saves.
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -12,8 +12,9 @@ import { agentAction, exportAgentBundle, readAgents } from './agents.mjs'
 import { exportBundle, libraryAction, readLibrary } from './library.mjs'
 import { configHashes, projectSkills, readSettings, saveSettings, SettingsError } from './settings.mjs'
 import { TokenCache } from './tokens.mjs'
+import { dashboardPort } from '../src/dashboard.mjs'
 
-const port = Number(process.env.ENKI_DASHBOARD_PORT || 4747)
+const port = dashboardPort()
 const idleMs = Number(process.env.ENKI_DASHBOARD_IDLE_MS || 30 * 60 * 1000)
 const pollMs = Number(process.env.ENKI_DASHBOARD_POLL_MS || 2000)
 // ENKI_DASHBOARD_BUILD stands in for an older version in tests.

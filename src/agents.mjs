@@ -2,7 +2,7 @@
 // type, capabilities, declared outcomes, and the defaults: model, effort, timeout, skills) and
 // AGENT.md (its instructions). They come from enki's own and the user's library, never a project:
 // a project tunes an agent on its workflow's steps. Folders from before the rename (role.json and
-// SKILL.md, ~/.enki/library/roles) still load. Internally the code still says "role" in places.
+// SKILL.md, ~/.enki-pi/library/roles) still load. Internally the code still says "role" in places.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { EFFORTS, SKILL_NAME } from './config.mjs'

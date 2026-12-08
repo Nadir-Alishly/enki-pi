@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { buildId, dashboardDir } from '../dashboard/build.mjs'
 import { enkiHome } from './state.mjs'
 
-export const dashboardPort = () => Number(process.env.ENKI_DASHBOARD_PORT || 4747)
+export const dashboardPort = () => Number(process.env.ENKI_DASHBOARD_PORT || 4748) // 4747 is the Claude Code plugin's
 export const dashboardUrl = () => `http://localhost:${dashboardPort()}/`
 const infoPath = () => join(enkiHome(), 'dashboard.json')
 const lockPath = () => join(enkiHome(), 'dashboard.lock')

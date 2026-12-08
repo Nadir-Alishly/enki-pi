@@ -376,11 +376,11 @@ test('enki dashboard link names the task this pane orchestrates, for the band ab
     const result = project.enki(['dashboard', 'link'], { ENKI_DASHBOARD: 'on', ...env })
     return result.code === 0 ? JSON.parse(result.out) : { refused: result.err }
   }
-  assert.deepEqual(link(), { url: 'http://localhost:4747/', task: null }, 'no task yet')
+  assert.deepEqual(link(), { url: 'http://localhost:4748/', task: null }, 'no task yet')
   project.enki(['task', 'new', 'demo'])
   const { task } = link()
   const state = project.state('demo')
-  assert.deepEqual(task, { slug: 'demo', phase: state.phase, url: `http://localhost:4747/#/p/proj1/t/${encodeURIComponent(state.id)}` })
+  assert.deepEqual(task, { slug: 'demo', phase: state.phase, url: `http://localhost:4748/#/p/proj1/t/${encodeURIComponent(state.id)}` })
   assert.equal(link({ HERDR_PANE_ID: 'w1:other' }).task, null, 'another pane has no task of its own')
   assert.match(link({ ENKI_ROLE: 'coder' }).refused, /Workers can't run "enki dashboard"/, 'so workers never show the band')
   assert.equal(link({ ENKI_DASHBOARD: 'off' }).task, null)

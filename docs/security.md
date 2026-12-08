@@ -8,17 +8,17 @@ Enki has no telemetry and no server of its own. Everything below happens on your
 
 - **The dashboard window.** `enki dashboard --open` opens the page, and on KDE also loads a one-off KWin script over D-Bus to raise the dashboard's window, and removes it again.
 - **The extension.** On every tool call in an enki project, the extension's `tool_call` handler checks the call against the task policy and appends the tool's name and target to the task's `activity.jsonl`. At session start it gives the orchestrator its role, records its session on the task, and makes sure enkid is running. Outside enki projects it does nothing.
-- **Agents.** `enki team start` asks enkid to start one `pi --mode rpc` process per step, with the Enki extension loaded, only the built-in tools it allows (never the orchestrator's `enki_*` tools) and no skills of its own. Enki never changes your pi settings. enkid is a local process listening on a socket in `~/.enki/`, which only your user can open.
+- **Agents.** `enki team start` asks enkid to start one `pi --mode rpc` process per step, with the Enki extension loaded, only the built-in tools it allows (never the orchestrator's `enki_*` tools) and no skills of its own. Enki never changes your pi settings. enkid is a local process listening on a socket in `~/.enki-pi/`, which only your user can open.
 - **Git.** Each task gets a worktree and a branch in your repo. Enki copies the gitignored files listed in `worktree.copy`, such as `.env` files, into the worktree, and commits to the task's branch when the task finishes. It never pushes.
 - **Your commands.** `enki verify` runs your configured test commands. Team start runs your dev server, install and database copy commands when the config and plan ask for them.
-- **Files outside your projects.** Enki writes to `~/.enki/`: the project registry, the port registry, the dashboard's cache and log, and the Playwright install. The dashboard reads pi's session files, in each task's folder, to count tokens, and runs `pi --list-models` for its model list.
+- **Files outside your projects.** Enki writes to `~/.enki-pi/`: the project registry, the port registry, the dashboard's cache and log, and the Playwright install. The dashboard reads pi's session files, in each task's folder, to count tokens, and runs `pi --list-models` for its model list.
 - **Network.** `enki playwright install` downloads `@playwright/mcp` 0.0.83 from the npm registry, and Chromium only with `--browser`. The dashboard page loads the Geist font from Google Fonts. Enki checks your dev server on localhost. Nothing else leaves your computer through enki.
 
 ## What is enforced
 
 | Rule | Enforced by |
 |---|---|
-| Only read-only steps run before approval, and what the user approves is the spec writer's spec and the planner's plan | `enki` refuses steps out of turn, a workflow with a writing step before Approval is refused, `enki_present` shows the waiting spec or plan from the task's files (the model passes no text), and records approval only when you choose Approve |
+| Only read-only steps run before approval, and what the user approves is the spec writer's spec and the planner's plan | `enki` refuses steps out of turn, a workflow with a writing step before Approval is refused, `enki_present` shows the waiting spec or plan from the task's files (the model passes no text), and records approval only when you choose to approve |
 | Steps run in the workflow's order | `enki ask` and `enki verify` refuse a step the workflow hasn't made ready |
 | Agents can't claim approval | `enki phase approved` is refused, and task state files can't be edited with file tools |
 | The orchestrator can't edit project files | `tool_call` handler |
@@ -33,7 +33,7 @@ Enki has no telemetry and no server of its own. Everything below happens on your
 | Loops stop at their limit | Past an edge's `max`, the step goes to the orchestrator, and only the user can take it further. A step handed off too often stops the task |
 | Each task stays in its own worktree | The hook lets workers write only their task's worktree. The main tree, other tasks' worktrees and, for the orchestrator, all worktrees are refused |
 | Secrets stay out of commits | Enki removes everything it copied or linked before it commits |
-| Test accounts stay out of files and logs | `enki secret set <name> <value>` stores one outside the repo, readable only by you. Agents read it with `enki secret get <name>`. QA's Playwright browser types it when QA types the secret's name, so QA never sees the value: enki gives Playwright the project's secrets in a file only you can read, `~/.enki/secrets/<project>.browser.env`. Enki replaces its value with `[secret:<name>]` in the events and activity log, and the `tool_call` handler refuses a file write that contains it |
+| Test accounts stay out of files and logs | `enki secret set <name> <value>` stores one outside the repo, readable only by you. Agents read it with `enki secret get <name>`. QA's Playwright browser types it when QA types the secret's name, so QA never sees the value: enki gives Playwright the project's secrets in a file only you can read, `~/.enki-pi/secrets/<project>.browser.env`. Enki replaces its value with `[secret:<name>]` in the events and activity log, and the `tool_call` handler refuses a file write that contains it |
 | Workers never wait on a dialog | An RPC worker's dialog requests are cancelled, so it can't hang on one; its questions come back in its reply |
 | Workers really run the policy | `enki` waits for each worker's extension to report live, and fails if it doesn't |
 | Agents don't run servers | `tool_call` handler, with `enki` as the only route |

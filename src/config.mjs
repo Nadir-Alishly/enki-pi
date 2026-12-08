@@ -293,7 +293,7 @@ export function loadConfig(root, { repoJson } = {}) {
   validateConfig(raw)
   // Agents are set up once, in the library; a project tunes them on its workflow's steps.
   if (raw.team !== undefined) warnings.push('team is no longer used: set an agent\'s model, effort and skills on the dashboard\'s Agents page, or for this project on its workflow\'s steps in the studio.')
-  if (existsSync(join(root, '.enki', 'roles'))) warnings.push('.enki/roles is no longer read: agents live in your library (~/.enki/library/agents). Move them there, or recreate them on the Agents page.')
+  if (existsSync(join(root, '.enki', 'roles'))) warnings.push('.enki/roles is no longer read: agents live in your library (~/.enki-pi/library/agents). Move them there, or recreate them on the Agents page.')
   if (raw.maxFixRounds !== undefined) warnings.push('maxFixRounds is no longer used: each loop in the workflow has its own limit ("max" on its edge).')
   return {
     ...DEFAULTS,

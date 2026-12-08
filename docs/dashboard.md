@@ -6,7 +6,7 @@ Enki has a local web dashboard covering every enki project on this computer. Ope
 ! enki dashboard --open
 ```
 
-The `enki` command isn't in your own terminal: see [the enki CLI](configuration.md#the-enki-cli). Any enki session or new task also starts it in the background, so it's usually already running at `http://localhost:4747/`.
+The `enki` command isn't in your own terminal: see [the enki CLI](configuration.md#the-enki-cli). Any enki session or new task also starts it in the background, so it's usually already running at `http://localhost:4748/`. It keeps its own port and its own folder (`~/.enki-pi/`), so it runs beside the Claude Code version of Enki.
 
 Run from an orchestrator's session, `enki dashboard --open` also opens that task's page, and `enki dashboard link` prints its address. On KDE Plasma, where Wayland won't let a background process hand the browser the focus, enki asks KWin (through a small script over D-Bus) to bring the dashboard's window forward, switching virtual desktops if needed.
 
@@ -27,10 +27,10 @@ The states are Running, Idle, Done and Needs you, plus Stopped, and Error for a 
 ## How it works
 
 - One server per computer, owned by no session. It listens only on `127.0.0.1`, refuses requests for any other host name and sends no CORS headers. Its only writes are the settings, workflow and agent saves, copies, imports and deletes made on its pages, which it accepts only from its own page: the request must come from the dashboard's own origin, as JSON, with a token only that page can read. The project comes from enki's registry, never from the request, and only the fields on the page can change. It exits after 30 minutes with no open task and no open page.
-- It reads what enki already writes: the project registry in `~/.enki/projects.json`, each task's state, event log and activity log, and enkid's worker list (or herdr's). Tokens and cost come from pi's own session files, in each task's `sessions/` folder and the orchestrator's session file.
+- It reads what enki already writes: the project registry in `~/.enki-pi/projects.json`, each task's state, event log and activity log, and enkid's worker list (or herdr's). Tokens and cost come from pi's own session files, in each task's `sessions/` folder and the orchestrator's session file.
 
 **Usage and cost:** tokens come in four kinds, shown apart because they cost so differently: new input, cache writes, cache reads and output, what the models wrote. Cost is what pi charged for each response, at the model's own rates, so it follows whatever providers and models you use. A model pi has no prices for shows no cost. The model list on the settings and agent pages is what `pi --list-models` prints.
 
-A cache in `~/.enki/dashboard.db` saves rereading them, and can be deleted at any time.
+A cache in `~/.enki-pi/dashboard.db` saves rereading them, and can be deleted at any time.
 - `enki dashboard status` and `enki dashboard stop` check or stop it. After a plugin update, the next start replaces an older server.
 - `ENKI_DASHBOARD_PORT` picks another port. `ENKI_DASHBOARD=off` stops enki from starting it.

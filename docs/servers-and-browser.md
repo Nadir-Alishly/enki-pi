@@ -32,7 +32,7 @@ Set it up once per machine, from the pi prompt (the `enki` command [isn't in you
 ! enki playwright install --browser  # only if you have no Chrome or Chromium, about 150 MB
 ```
 
-Everything goes into `~/.enki/playwright`, never into your projects. Enki uses an installed Chrome or Chromium if it finds one, and downloads only when you run the command. `enki team start` stops with these instructions if something is missing.
+Everything goes into `~/.enki-pi/playwright`, never into your projects. Enki uses an installed Chrome or Chromium if it finds one, and downloads only when you run the command. `enki team start` stops with these instructions if something is missing.
 
 | Setting | Default | Meaning |
 |---|---|---|
