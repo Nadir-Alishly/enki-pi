@@ -6,6 +6,7 @@ import { findProjectRoot } from '../src/config.mjs'
 import { gate } from '../src/gate.mjs'
 import { toPolicyCall } from '../src/host-tools.mjs'
 import { loadProjectConfig } from '../src/memory.mjs'
+import { present, waitingDocument } from '../src/present.mjs'
 import { pluginRoot } from '../src/paths.mjs'
 import { savePendingRequest } from '../src/request.mjs'
 import { orchestratorPrompt, startOrchestratorSession, startWorkerSession } from '../src/session.mjs'
@@ -105,6 +106,19 @@ export default function (pi: ExtensionAPI) {
     handler: async (args, ctx) => {
       if (!findProjectRoot(ctx.cwd)) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
       pi.sendUserMessage(`/skill:enki-resume ${args}`.trim(), { expandPromptTemplates: true })
+    },
+  })
+
+  // The same as enki_present, started by the user: some providers (a Claude bridge) don't pass every tool to the model.
+  pi.registerCommand('enki-approve', {
+    description: 'Review and approve the spec or plan that waits for you',
+    handler: async (_args, ctx) => {
+      const root = findProjectRoot(ctx.cwd)
+      if (!root) return ctx.ui.notify('Not an Enki project (no .enki/config.json).', 'error')
+      const found = waitingDocument({ root })
+      if (typeof found === 'string') return ctx.ui.notify(found, 'warning')
+      const result = await present({ root, kind: found.kind, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, kit: ctx.mode === 'tui' ? await import('@earendil-works/pi-tui') : null })
+      pi.sendUserMessage(`(I used /enki-approve.) ${result}`)
     },
   })
 

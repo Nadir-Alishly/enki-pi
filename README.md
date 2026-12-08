@@ -44,7 +44,7 @@ With enki's **Full** workflow, the default:
 
 1. **Request.** You name the task and describe the change. The orchestrator writes down your words and passes them on: it carries messages between you and the team, and never plans or designs itself.
 2. **Scout and spec writer.** The scout explores the code. The spec writer writes the spec from your request and the scout's findings: what is to be built and how it will be judged, with acceptance criteria and the public interface, never how to build it. Questions only you can answer come to you through the orchestrator, and your answers go back.
-3. **Spec approval.** The orchestrator shows you the spec, word for word, with `enki_present`. Approve it, or ask for changes, which go back to the spec writer. The approved spec is saved as `spec.md`.
+3. **Spec approval.** The orchestrator shows you the spec, word for word, with `enki_present`. Click yes to approve it, or no to ask for changes, which go back to the spec writer. The approved spec is saved as `spec.md`.
 4. **Planner and approval.** The planner writes how to meet the spec: sub-goals, approach and steps, asking you only about the approach. It's shown to you the same way. Approve it, or ask for changes: to the plan, which go back to the planner, or to the spec, which go to the spec writer and then to you again. If the planner finds the spec can't be met, it sends it back to the spec writer instead of planning around it. Nothing changes before you approve both.
 5. **Baseline.** `enki verify` records the current test results, so existing failures aren't blamed on the change.
 6. **Tests and code, in parallel.** The tester writes tests from the spec, without seeing the code, while the coder implements.

@@ -33,8 +33,8 @@ test('the extension puts enki on PATH and registers the commands and tools', () 
   try {
     assert.ok(process.env.PATH.split(':')[0].endsWith('/bin'))
     assert.ok(existsSync(join(process.env.ENKI_ROOT, 'bin/enki')))
-    assert.deepEqual(Object.keys(commands).sort(), ['enki-init', 'enki-resume', 'enki-status', 'enki-task'])
-    assert.deepEqual(Object.keys(tools).sort(), ['enki_background', 'enki_handoff', 'enki_next', 'enki_phase', 'enki_present'])
+    assert.deepEqual(Object.keys(commands).sort(), ['enki-approve', 'enki-init', 'enki-resume', 'enki-status', 'enki-task'])
+    assert.deepEqual(Object.keys(tools).sort(), ['enki_background', 'enki_handoff', 'enki_next', 'enki_phase', 'enki_present', 'enki_question'])
   } finally {
     restore()
   }
@@ -126,5 +126,19 @@ test('a browser role gets its Playwright server from the task folder, and no oth
   } finally {
     scout.restore()
     qa.restore()
+  }
+})
+
+test('/enki-approve lets the user approve the waiting spec, and tells the orchestrator', async () => {
+  const project = makeProject()
+  project.enki(['task', 'new', 'demo'])
+  project.planReady('# Plan\n', {}, { until: 'spec-wait' })
+  const { commands, sent, ctx, restore } = load(project)
+  try {
+    await commands['enki-approve'].handler('', { ...ctx, hasUI: true, mode: 'rpc', ui: { select: async () => 'Yes, approve' } })
+    assert.match(sent[0][0], /recorded the approved spec/)
+    assert.equal(project.events('demo').filter(event => event.type === 'spec.approved').length, 1)
+  } finally {
+    restore()
   }
 })

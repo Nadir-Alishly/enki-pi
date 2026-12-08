@@ -9,6 +9,7 @@ Everything you can run and set.
 | `/enki-init` | Set up the current project |
 | `/enki-task <request>` | Start a task. In `auto` mode any change request does this |
 | `/enki-resume <name>` | Continue a task in a new session. Brings its workers back if enkid was stopped |
+| `/enki-approve` | Review and approve the spec or plan that waits for you. The orchestrator normally presents it itself with `enki_present`; this is the same, started by you |
 | `/enki-status` | Show task state |
 
 Install Enki with `pi install git:github.com/Nadir-Alishly/enki`. It needs pi, Node 22 and git; herdr is optional (`ENKI_BACKEND=herdr` runs each worker in a herdr pane), and Docker only for the [sandbox](#sandbox). Run `enki doctor` to check.
@@ -50,7 +51,9 @@ A plan sets options with lines you approve: `Workflow: <id>` to run another work
 
 ## Workers and prompts
 
-You only talk to the orchestrator. A worker is a pi process with no terminal anyone watches, so it never waits on a prompt: Enki's policy allows or refuses each tool call, and a worker's questions come back in its reply, which the orchestrator relays to you in the chat. The spec and the plan reach you through `enki_present`, which shows them and records approval only when you choose Approve.
+You only talk to the orchestrator. A worker is a pi process with no terminal anyone watches, so it never waits on a prompt: Enki's policy allows or refuses each tool call, and a worker's questions come back in its reply, which the orchestrator asks you with `enki_question`. The spec and the plan reach you through `enki_present`, which shows them and records approval only when you choose to approve.
+
+Both dialogs take a click on an option, or the arrow keys and Enter. Clicking needs pi's fullscreen mode, which is the default (`tuiMode`).
 
 By default workers run under **enkid**, a small background process that Enki starts when you open pi in a project and that outlives the session (it stops after ten idle minutes with no workers). `enki daemon status` and `enki daemon stop` control it. If it is lost, `enki resume` starts the task's workers again in their old conversations. Each worker uses the model and thinking level of its agent or workflow step, and your pi default when neither sets one.
 

@@ -33,7 +33,7 @@ Repeat until the plan waits for approval. On the way, the spec waits for approva
 
 The spec writer asks about what to build, before the spec is approved. The planner asks about how, after it. When either reports `questions`, its report holds questions only the user can answer.
 
-1. Ask the user in the chat, in batches of 1 to 4, as the step wrote them: its options, with its recommendation first.
+1. Ask the user with `enki_question`, in batches of 1 to 4, as the step wrote them: its options, with its recommendation first. Without that tool, ask in the chat.
 2. Add the questions and the user's answers to `request.md`, under `## Answers`, in their words.
 3. Run `enki resume <step> --note "answers added to request.md"`, then brief and ask it again when `enki next` says it's ready.
 
@@ -45,7 +45,7 @@ When the planner reports `spec`, it found the approved spec can't be met: enki s
 
 Both go to the user the same way. When `enki next` says the spec or the plan waits for the user:
 
-1. Call `enki_present` with `kind` `spec` or `plan`, whichever waits. It shows the user the file itself, word for word: you never pass the text, and you can't change it.
+1. Call `enki_present` with `kind` `spec` or `plan`, whichever waits. It shows the user the file itself, word for word: you never pass the text, and you can't change it. If `enki_present` is not among your tools, tell the user to type `/enki-approve`: it does the same, and you carry on from the message it sends you. Never record an approval any other way.
 3. If the user chooses Approve, enki records it and replies how to continue. An approved spec is saved as `spec.md`, which the tester and QA work from, and the planner is queued.
 4. If the user asks for changes, the tool's result says where they go and gives their words: pass them on with `enki_handoff` (action `outcome`, `by` `user`, `note` their words), or the matching `enki outcome ... --by user`. The result names the step and outcome; for reference:
    - **At the spec:** `enki outcome spec-approval changes --by user --note "<their words>"`.

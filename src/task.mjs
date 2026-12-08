@@ -949,7 +949,7 @@ function routingText(task, id, outcome, result) {
     } else if (readWorkflowSnapshot(task.taskDir).nodes.find(node => node.id === id)?.kind === 'verify') {
       lines.push(`The tests failed, and this workflow sends failing tests nowhere, so the run waits. You can't fix code. If every failure already failed at the baseline: enki resume ${id} --note "known failures", then enki verify ${id} --known-failures. Otherwise tell the user what failed and let them decide: enki outcome ${id} pass --by user to go on anyway, or stop the task.`)
     } else if (teamOf(task)[id]?.capabilities.plans || teamOf(task)[id]?.capabilities.specs) {
-      lines.push(`${id} has questions only the user can answer: ${join(task.taskDir, task.run.steps[id].report ?? '')}. Ask the user them in the chat, as written. Add their answers to request.md in their own words, then: enki resume ${id} --note "answers added to request.md". Don't answer for them.`)
+      lines.push(`${id} has questions only the user can answer: ${join(task.taskDir, task.run.steps[id].report ?? '')}. Ask the user them with enki_question, as written (in the chat if you don't have that tool). Add their answers to request.md in their own words, then: enki resume ${id} --note "answers added to request.md". Don't answer for them.`)
     } else {
       lines.push(`Read its report, deal with what it needs, then send it back to work: enki resume ${id} --note "<what you did>". If it needs a decision only the user can make, ask them, then: enki outcome ${id} <outcome> --by user.`)
     }
@@ -984,9 +984,9 @@ function nextSummary(task) {
   if (handed.length > 0) lines.push(`With you: ${handed.join(', ')}`)
   const waitingFor = waitingApproval(task.run)
   if (waitingFor === 'spec-approval') {
-    lines.push(`Spec approval: the spec waits for the user. Present ${join(task.taskDir, specReport(task.run))} with enki_present { kind: "spec" }: it reads the file itself. If they ask for changes, the result tells you how to pass them on.`)
+    lines.push(`Spec approval: the spec waits for the user. Present ${join(task.taskDir, specReport(task.run))} with enki_present { kind: "spec" } (or tell the user to type /enki-approve): it reads the file itself. If they ask for changes, the result tells you how to pass them on.`)
   } else if (waitingFor === 'approval') {
-    lines.push(`Approval: the plan waits for the user. Present ${join(task.taskDir, planReport(task.run))} with enki_present { kind: "plan" }: it reads the file itself. If they ask for changes, the result tells you how to pass them on.`)
+    lines.push(`Approval: the plan waits for the user. Present ${join(task.taskDir, planReport(task.run))} with enki_present { kind: "plan" } (or tell the user to type /enki-approve): it reads the file itself. If they ask for changes, the result tells you how to pass them on.`)
   }
   return lines.join('\n')
 }
@@ -1447,8 +1447,8 @@ function changeApproval(task, step, outcome, note) {
   if (!allowed.includes(outcome)) {
     throw new EnkiError(
       spec
-        ? 'The user approves the spec only by choosing Approve in the enki_present tool, which is one of your tools: call it. What they can send back is: enki outcome spec-approval changes --by user --note "<their words>"'
-        : 'The user approves a plan only by choosing Approve in the enki_present tool, which is one of your tools: call it. What they can send back is changes to how it\'s built, or to what is built: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"',
+        ? 'The user approves the spec only by choosing Approve in the enki_present tool (call it), or by typing /enki-approve. What they can send back is: enki outcome spec-approval changes --by user --note "<their words>"'
+        : 'The user approves a plan only by choosing Approve in the enki_present tool (call it), or by typing /enki-approve. What they can send back is changes to how it\'s built, or to what is built: enki outcome approval change-plan --by user --note "<their words>", or enki outcome approval change-spec --by user --note "<their words>"',
       EXIT.usage,
     )
   }
