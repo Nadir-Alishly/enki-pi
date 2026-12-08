@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import test from 'node:test'
 import { makeProject } from './helpers/harness.mjs'
-import { parseSkill } from '../src/skills.mjs'
+import { installedPackages, parseSkill } from '../src/skills.mjs'
 
 function skill(dir, name, body = `Body of ${name}.`, description = `About ${name}`) {
   mkdirSync(join(dir, name), { recursive: true })
@@ -208,4 +208,22 @@ test('skill names on a step are checked with the workflow', async () => {
 test('parseSkill handles files with and without frontmatter', () => {
   assert.deepEqual(parseSkill('---\nname: x\ndescription: "Quoted"\n---\nBody'), { name: 'x', description: 'Quoted', body: 'Body' })
   assert.deepEqual(parseSkill('Just text'), { name: null, description: '', body: 'Just text' })
+})
+
+test('a description written over several lines is read whole', () => {
+  const parsed = parseSkill('---\nname: lazy\ndescription: >\n  Do less.\n  Say less.\nargument-hint: x\n---\nBody\n')
+  assert.deepEqual([parsed.name, parsed.description], ['lazy', 'Do less. Say less.'])
+  assert.equal(parseSkill('---\ndescription:\n  On the next line\n---\n').description, 'On the next line')
+})
+
+test('a package installed while a process runs is seen within a minute', t => {
+  const project = makeProject()
+  const keep = process.env.ENKI_PI_BIN
+  t.after(() => (keep === undefined ? delete process.env.ENKI_PI_BIN : (process.env.ENKI_PI_BIN = keep)))
+  t.mock.timers.enable({ apis: ['Date'] })
+  process.env.ENKI_PI_BIN = fakePi(project, []).ENKI_PI_BIN
+  assert.deepEqual(installedPackages(), [])
+  fakePi(project, [['npm:late', project.base]])
+  t.mock.timers.tick(61000)
+  assert.deepEqual(installedPackages(), [{ name: 'late', root: project.base }])
 })

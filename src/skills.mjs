@@ -12,25 +12,33 @@ let packages = null
 
 /** Installed pi packages, as `pi list` prints them: a source line, then its folder. A package's name is its source's last part. */
 export function installedPackages() {
-  if (packages) return packages
+  // Kept for a minute only: the dashboard runs for hours, and packages are installed while it does.
+  if (packages && Date.now() - packages.at < 60000) return packages.list
+  let list
   try {
     const lines = execFileSync(process.env.ENKI_PI_BIN || 'pi', ['list'], { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')
-    packages = lines.flatMap((line, index) => {
+    list = lines.flatMap((line, index) => {
       const root = /^ {4}(\S.*)$/.exec(lines[index + 1] ?? '')?.[1]
       const source = /^ {2}(\S.*)$/.exec(line)?.[1]
       if (!source || !root) return []
       return [{ name: basename(source.replace(/^(npm|git|https?|ssh):/, '').replace(/@[^/@]+$/, '').replace(/\.git$/, '')), root }]
     })
   } catch {
-    packages = []
+    list = []
   }
-  return packages
+  packages = { at: Date.now(), list }
+  return list
 }
 
 export function parseSkill(text) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
   if (!match) return { name: null, description: '', body: text }
-  const field = key => new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(match[1])?.[1].trim().replace(/^["']|["']$/g, '') ?? null
+  // A value may sit on the indented lines below, bare or after YAML's ">" or "|".
+  const field = key => {
+    const [, first = '', below = ''] = new RegExp(`^${key}:[ \\t]*(.*)((?:\\r?\\n(?:[ \\t]+.*)?)*)`, 'm').exec(match[1]) ?? []
+    const value = /^([>|][+-]?)?$/.test(first.trim()) ? below.trim().split(/\s*\n\s*/).join(' ') : first.trim().replace(/^["']|["']$/g, '')
+    return value || null
+  }
   return { name: field('name'), description: field('description') ?? '', body: match[2] }
 }
 
