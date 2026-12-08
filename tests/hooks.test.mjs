@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -72,7 +72,7 @@ test('a done task no longer binds the session', () => {
 test('workers get no orchestrator prompt, and report their hooks as live', () => {
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
-  const worker = { ENKI_ROLE: 'coder', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
+  const worker = { ENKI_PI_ROLE: 'coder', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root }
   const result = project.hook('session-start', { source: 'startup' }, worker)
   assert.equal(result.out, '')
   assert.ok(project.events('demo').some(event => event.type === 'worker.hooks_ready' && event.data.role === 'coder'))
@@ -88,7 +88,7 @@ test('the orchestrator cannot edit project files', () => {
 test('workers are held to their role, and denials land in the event log', () => {
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
-  const as = role => ({ ENKI_ROLE: role, ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root })
+  const as = role => ({ ENKI_PI_ROLE: role, ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root })
   const source = join(project.root, 'web/src/a.js')
   assert.equal(decision(project.hook('pre-tool-use', write(source), as('scout'))), 'deny')
   assert.equal(decision(project.hook('pre-tool-use', write(source), as('tester'))), 'deny')
@@ -102,7 +102,7 @@ test('workers are held to their role, and denials land in the event log', () => 
 test('a task created by enki gives the hook what it needs to split source from tests', () => {
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
-  const as = role => ({ ENKI_ROLE: role, ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root })
+  const as = role => ({ ENKI_PI_ROLE: role, ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root })
   const testFile = join(project.root, 'web/tests/a.test.mjs')
   assert.equal(decision(project.hook('pre-tool-use', write(testFile), as('tester'))), null)
   assert.equal(decision(project.hook('pre-tool-use', write(testFile), as('coder'))), 'deny')
@@ -111,14 +111,14 @@ test('a task created by enki gives the hook what it needs to split source from t
 test('default test globs reach the policy when a repo sets none', () => {
   const project = makeProject({ repos: [{ path: 'web' }] })
   project.enki(['task', 'new', 'demo'])
-  const tester = { ENKI_ROLE: 'tester', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
+  const tester = { ENKI_PI_ROLE: 'tester', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root }
   assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web/src/a.test.ts')), tester)), null)
 })
 
 test('default test globs cover common languages', () => {
   const project = makeProject({ repos: [{ path: 'web' }] })
   project.enki(['task', 'new', 'demo'])
-  const tester = { ENKI_ROLE: 'tester', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
+  const tester = { ENKI_PI_ROLE: 'tester', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root }
   for (const file of ['app/test_views.py', 'app/views_test.py', 'pkg/a_test.go', 'spec/a_spec.rb', 'lib/a_spec.rb', 'src/test/java/A.java', 'src/AppTest.java']) {
     assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web', file)), tester)), null, file)
   }
@@ -140,13 +140,13 @@ test('a git push and a .env read are denied in the real hook', () => {
 
 test('a worker missing its task fails closed', () => {
   const project = makeProject()
-  const result = project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: 'a' } }, { ENKI_ROLE: 'coder' })
+  const result = project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: 'a' } }, { ENKI_PI_ROLE: 'coder' })
   assert.equal(decision(result), 'deny')
 })
 
 test('a worker whose state file is unreadable fails closed', () => {
   const project = makeProject()
-  const worker = { ENKI_ROLE: 'coder', ENKI_TASK: join(project.base, 'gone'), ENKI_PROJECT: project.root }
+  const worker = { ENKI_PI_ROLE: 'coder', ENKI_PI_TASK: join(project.base, 'gone'), ENKI_PI_PROJECT: project.root }
   assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: 'a' } }, worker)), 'deny')
 })
 
@@ -195,4 +195,16 @@ test('a project with a real subfolder config does not leak upward', () => {
   const inner = join(project.base, 'other')
   mkdirSync(inner)
   assert.equal(project.hook('session-start', { source: 'startup' }, {}, inner).out, '')
+})
+
+// pi-claude-bridge runs Claude Code under a pi worker, hooks and all. The Claude Code plugin takes any process with
+// these names for a worker of its own, and then refuses every tool call for want of its .enki/config.json.
+test('a worker carries none of the names the Claude Code plugin knows its own workers by', () => {
+  const source = readFileSync(join(import.meta.dirname, '../src/task.mjs'), 'utf8')
+  assert.doesNotMatch(source, /\bENKI_(STEP|ROLE|TASK|PROJECT)\b/)
+  const project = makeProject()
+  assert.equal(project.enki(['task', 'new', 'demo']).code, 0)
+  const call = JSON.stringify(project.herdr.read())
+  assert.match(call, /ENKI_PI_STEP/)
+  assert.doesNotMatch(call, /\bENKI_(STEP|ROLE|TASK|PROJECT)\b/)
 })

@@ -131,9 +131,9 @@ async function withRepoSettings(taskDir, repos, config) {
 
 const workerEnv = (state, role) => ({
   ...Object.assign({}, ...Object.values(state.env ?? {})),
-  ENKI_STEP: role,
-  ENKI_TASK: state.taskDir,
-  ENKI_PROJECT: state.projectRoot,
+  ENKI_PI_STEP: role,
+  ENKI_PI_TASK: state.taskDir,
+  ENKI_PI_PROJECT: state.projectRoot,
 })
 
 const teamCwd = state => {
@@ -1369,9 +1369,9 @@ export function next({ root, slug }) {
 
 /** A worker's outcome for its current step. Run by the worker itself, before its reply. */
 export function reportOutcome({ outcome, env = process.env }) {
-  const step = env.ENKI_STEP || env.ENKI_ROLE
-  if (!step || !env.ENKI_TASK) throw new EnkiError('Only a worker reports an outcome. To decide one for a step, ask the user, then: enki outcome <step> <outcome> --by user')
-  const task = readState(env.ENKI_TASK)
+  const step = env.ENKI_PI_STEP || env.ENKI_PI_ROLE
+  if (!step || !env.ENKI_PI_TASK) throw new EnkiError('Only a worker reports an outcome. To decide one for a step, ask the user, then: enki outcome <step> <outcome> --by user')
+  const task = readState(env.ENKI_PI_TASK)
   const entry = teamOf(task)[step]
   const allowed = (entry?.outcomes ?? []).map(item => item.id)
   if (!allowed.includes(outcome)) throw new EnkiError(`"${outcome}" isn't an outcome of ${step}. Report one of: ${allowed.join(', ')}`, EXIT.usage)

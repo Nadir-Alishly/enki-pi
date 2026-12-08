@@ -382,7 +382,7 @@ test('enki dashboard link names the task this pane orchestrates, for the band ab
   const state = project.state('demo')
   assert.deepEqual(task, { slug: 'demo', phase: state.phase, url: `http://localhost:4748/#/p/proj1/t/${encodeURIComponent(state.id)}` })
   assert.equal(link({ HERDR_PANE_ID: 'w1:other' }).task, null, 'another pane has no task of its own')
-  assert.match(link({ ENKI_ROLE: 'coder' }).refused, /Workers can't run "enki dashboard"/, 'so workers never show the band')
+  assert.match(link({ ENKI_PI_ROLE: 'coder' }).refused, /Workers can't run "enki dashboard"/, 'so workers never show the band')
   assert.equal(link({ ENKI_DASHBOARD: 'off' }).task, null)
   project.enki(['phase', 'done', '--abandon'])
   assert.equal(link().task, null, 'a finished task hides it')

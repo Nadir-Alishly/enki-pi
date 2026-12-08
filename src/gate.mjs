@@ -12,9 +12,9 @@ import { planCheck } from './workflow.mjs'
 
 /** Who this session is, or null when enki has no business here. Reads no config. */
 export function locate(cwd, env = process.env) {
-  // ENKI_ROLE is the name workers started before steps had their own had.
-  const step = env.ENKI_STEP || env.ENKI_ROLE
-  if (step) return { role: step, root: env.ENKI_PROJECT ?? null, worker: true }
+  // ENKI_PI_ROLE is the name workers started before steps had their own had.
+  const step = env.ENKI_PI_STEP || env.ENKI_PI_ROLE
+  if (step) return { role: step, root: env.ENKI_PI_PROJECT ?? null, worker: true }
   const root = findProjectRoot(cwd)
   return root ? { role: 'orchestrator', root, worker: false } : null
 }
@@ -46,11 +46,11 @@ export function gate({ call, cwd, env = process.env }) {
   const where = locate(cwd, env)
   if (!where) return null
   try {
-    const taskDir = env.ENKI_TASK
+    const taskDir = env.ENKI_PI_TASK
     const { worker, root } = where
     // The orchestrator's tools drive the workflow: a worker that sees them anyway must not use them.
     if (worker && call.tool.startsWith('enki_')) return refuse(`${call.tool} is the orchestrator's. Report in your reply instead.`)
-    if (worker && (!root || !taskDir)) return refuse('This worker is missing ENKI_PROJECT or ENKI_TASK.')
+    if (worker && (!root || !taskDir)) return refuse('This worker is missing ENKI_PI_PROJECT or ENKI_PI_TASK.')
     const state = worker ? readState(taskDir) : resolveTask(root, { env })
     const config = state ? loadTaskConfig(state) : loadProjectConfig(root)
     if (!worker && config.mode !== 'auto' && !state) return null

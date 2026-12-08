@@ -71,7 +71,7 @@ test('workers, tests and the dev server run in the container, and the container 
   const execs = () => calls().filter(call => call[0] === 'exec')
   const worker = execs().find(call => call.includes('--mode'))
   assert.ok(worker.includes('-i') && worker.includes(container), 'the worker is a docker exec of pi in the container')
-  assert.ok(worker.includes(`ENKI_TASK=${project.state('demo').taskDir}`))
+  assert.ok(worker.includes(`ENKI_PI_TASK=${project.state('demo').taskDir}`))
   assert.ok(worker.includes(join(pluginRoot, 'pi/extension.ts')), 'it loads the extension from the read-only plugin folder')
   const asked = enki(['ask', 'scout', project.brief()])
   assert.match(asked.out, /Fake worker \(new\) did it\./)

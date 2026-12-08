@@ -14,7 +14,7 @@ if (args[0] === '--list-models') {
 const dir = args[args.indexOf('--session-dir') + 1]
 mkdirSync(dir, { recursive: true })
 const file = join(dir, '2026-12-06T10-00-00-000Z_fake.jsonl')
-recordEvent(process.env.ENKI_TASK, 'worker.hooks_ready', { role: process.env.ENKI_STEP, source: 'startup' })
+recordEvent(process.env.ENKI_PI_TASK, 'worker.hooks_ready', { role: process.env.ENKI_PI_STEP, source: 'startup' })
 const say = (role, text) => appendFileSync(file, `${JSON.stringify({ type: 'message', message: { role, content: [{ type: 'text', text }] } })}\n`)
 const out = record => process.stdout.write(`${JSON.stringify(record)}\n`)
 

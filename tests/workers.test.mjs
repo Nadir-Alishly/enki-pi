@@ -10,7 +10,7 @@ import { makeProject } from './helpers/harness.mjs'
 test('a pi worker over RPC loads the extension and records worker.hooks_ready', { timeout: 60000 }, async () => {
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
-  const worker = await startWorker({ taskDir: project.taskDir('demo'), cwd: project.root, role: 'scout', args: piArgs(project, '--tools', 'read,grep,find,ls,bash'), env: { ENKI_PROJECT: project.root } })
+  const worker = await startWorker({ taskDir: project.taskDir('demo'), cwd: project.root, role: 'scout', args: piArgs(project, '--tools', 'read,grep,find,ls,bash'), env: { ENKI_PI_PROJECT: project.root } })
   try {
     assert.ok(project.events('demo').some(event => event.type === 'worker.hooks_ready' && event.data.role === 'scout'))
     const state = await worker.send({ type: 'get_state' })
@@ -24,7 +24,7 @@ test('a pi worker over RPC loads the extension and records worker.hooks_ready', 
 test('a provider error ends the run, so prompt() throws it', { timeout: 60000 }, async () => {
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
-  const worker = await startWorker({ taskDir: project.taskDir('demo'), cwd: project.root, role: 'scout', args: piArgs(project, '--model', 'anthropic/no-such-model'), env: { ENKI_PROJECT: project.root } })
+  const worker = await startWorker({ taskDir: project.taskDir('demo'), cwd: project.root, role: 'scout', args: piArgs(project, '--model', 'anthropic/no-such-model'), env: { ENKI_PI_PROJECT: project.root } })
   try {
     await assert.rejects(worker.prompt('hello'))
   } finally {

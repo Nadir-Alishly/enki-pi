@@ -34,13 +34,13 @@ const save = () => writeFileSync(path, JSON.stringify(state, null, 2))
  */
 function reportAs(target) {
   const env = state.panes[state.agents[target]?.pane]?.env ?? {}
-  const step = env.ENKI_STEP ?? env.ENKI_ROLE
-  if (!step || !env.ENKI_TASK) return
+  const step = env.ENKI_PI_STEP ?? env.ENKI_PI_ROLE
+  if (!step || !env.ENKI_PI_TASK) return
   let outcome = shift('report', target, null)
   if (outcome === 'none') return
   if (!outcome) {
     try {
-      outcome = JSON.parse(readFileSync(`${env.ENKI_TASK}/state.json`, 'utf8')).team?.[step]?.outcomes?.[0]?.id ?? null
+      outcome = JSON.parse(readFileSync(`${env.ENKI_PI_TASK}/state.json`, 'utf8')).team?.[step]?.outcomes?.[0]?.id ?? null
     } catch {
       outcome = null
     }
@@ -116,7 +116,7 @@ if (group === 'agent') {
     state.agents[target] = { pane, status: 'idle' }
     if (!state.script.noHooks) {
       const { recordEvent } = await import(new URL('../../src/state.mjs', import.meta.url))
-      recordEvent(state.panes[pane].env.ENKI_TASK, 'worker.hooks_ready', { role: state.panes[pane].env.ENKI_STEP ?? state.panes[pane].env.ENKI_ROLE })
+      recordEvent(state.panes[pane].env.ENKI_PI_TASK, 'worker.hooks_ready', { role: state.panes[pane].env.ENKI_PI_STEP ?? state.panes[pane].env.ENKI_PI_ROLE })
     }
     ok(shape(target, 'idle'))
   }

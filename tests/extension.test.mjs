@@ -109,7 +109,7 @@ test('the orchestrator tools do what their CLI forms do, and a worker may not us
     restore()
   }
   const { gate } = await import('../src/gate.mjs')
-  const env = { ENKI_ROLE: 'coder', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
+  const env = { ENKI_PI_ROLE: 'coder', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root }
   assert.match(gate({ call: { tool: 'enki_next', input: {} }, cwd: project.root, env }), /orchestrator's/)
 })
 

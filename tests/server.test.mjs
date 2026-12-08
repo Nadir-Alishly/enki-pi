@@ -43,7 +43,7 @@ test('team start leaves the server to QA, and QA starts it in its own tab', asyn
   assert.ok(await up(port))
   const { tab, pane } = project.state('demo').servers.web
   assert.notEqual(tab, project.state('demo').herdr.tab)
-  assert.equal(project.herdr.read().panes[pane].env.ENKI_STEP, undefined)
+  assert.equal(project.herdr.read().panes[pane].env.ENKI_PI_STEP, undefined)
   assert.ok(project.events('demo').some(event => event.type === 'server.started'))
 })
 

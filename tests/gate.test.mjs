@@ -6,7 +6,7 @@ import { toPolicyCall } from '../src/host-tools.mjs'
 import extension from '../pi/extension.ts'
 import { makeProject } from './helpers/harness.mjs'
 
-const worker = (project, role) => ({ ENKI_ROLE: role, ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root })
+const worker = (project, role) => ({ ENKI_PI_ROLE: role, ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root })
 const piWrite = path => toPolicyCall('write', { path, content: 'x' })
 
 test('pi tool names reach the policy in its own shape', () => {
@@ -31,7 +31,7 @@ test('outside an enki project the gate stays silent', () => {
 test('an error inside the policy blocks the call', () => {
   const project = makeProject()
   project.enki(['task', 'new', 'demo'])
-  const env = { ...worker(project, 'coder'), ENKI_TASK: join(project.base, 'gone') }
+  const env = { ...worker(project, 'coder'), ENKI_PI_TASK: join(project.base, 'gone') }
   assert.match(gate({ call: piWrite(join(project.root, 'web/src/a.js')), cwd: project.root, env }), /policy check failed/)
 })
 

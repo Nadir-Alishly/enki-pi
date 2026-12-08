@@ -9,7 +9,7 @@ const DIALOGS = new Set(['select', 'confirm', 'input', 'editor'])
 /** Starts a worker (`pi --mode rpc` plus args) and resolves once its extension reported live (worker.hooks_ready), or rejects after readyTimeout. */
 export async function startWorker({ taskDir, role, args, cwd, env = {}, container = null, bin = process.env.ENKI_PI_BIN || 'pi', readyTimeout = 30000 }) {
   const since = new Date().toISOString()
-  const own = { ...env, ENKI_TASK: taskDir, ENKI_STEP: role }
+  const own = { ...env, ENKI_PI_TASK: taskDir, ENKI_PI_STEP: role }
   // In a task's container the worker is a `docker exec -i` of pi, with the same rules and the same paths.
   const run = container
     ? inContainer(container, { cwd, env: own, interactive: true, args: [process.env.ENKI_SANDBOX_PI_BIN || 'pi', '--mode', 'rpc', ...args] })

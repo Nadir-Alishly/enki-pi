@@ -252,7 +252,7 @@ test('env values fill in ports, and land in copied env files and worker panes', 
   assert.match(envFile, /^TASK_NAME=app_demo$/m)
   assert.match(envFile, /SECRET=real-value/, 'other keys are kept')
   assert.match(readFileSync(join(project.web, '.env'), 'utf8'), /PORT=3000/, 'the main tree is untouched')
-  const pane = Object.values(project.herdr.read().panes).find(item => item.env.ENKI_STEP === 'coder')
+  const pane = Object.values(project.herdr.read().panes).find(item => item.env.ENKI_PI_STEP === 'coder')
   assert.equal(pane.env.API_URL, `http://127.0.0.1:${port}/api`)
 })
 

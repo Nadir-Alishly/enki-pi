@@ -43,8 +43,8 @@ test('each pane knows its step and task', () => {
   const { panes } = project.state('demo').herdr
   const fake = project.herdr.read().panes
   for (const role of ['scout', 'planner', 'coder', 'tester', 'qa', 'reviewer']) {
-    assert.equal(fake[panes[role]].env.ENKI_STEP, role)
-    assert.equal(fake[panes[role]].env.ENKI_TASK, project.taskDir('demo'))
+    assert.equal(fake[panes[role]].env.ENKI_PI_STEP, role)
+    assert.equal(fake[panes[role]].env.ENKI_PI_TASK, project.taskDir('demo'))
   }
 })
 
@@ -260,7 +260,7 @@ test('an empty plan response approves nothing', () => {
 test('a worker cannot approve a plan', () => {
   const project = started(makeProject())
   const plan = project.planReady('# Plan')
-  project.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan } }, { ENKI_ROLE: 'coder', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root })
+  project.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan } }, { ENKI_PI_ROLE: 'coder', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root })
   assert.equal(project.state('demo').approved, false)
 })
 
@@ -607,7 +607,7 @@ test('nothing is sent to a worker that is not blocked, or for an option it does 
 test('a worker cannot answer prompts', () => {
   const project = started(makeProject())
   blocked(project)
-  const worker = { ENKI_ROLE: 'coder', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
+  const worker = { ENKI_PI_ROLE: 'coder', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root }
   assert.match(project.enki(['answer', 'scout', '1'], worker).err, /Workers can't/)
 })
 
@@ -641,7 +641,7 @@ test('a worker whose hooks never report is treated as a failure', () => {
 
 test('workers can look, but cannot run the task', () => {
   const project = started(makeProject())
-  const worker = { ENKI_ROLE: 'coder', ENKI_TASK: project.taskDir('demo'), ENKI_PROJECT: project.root }
+  const worker = { ENKI_PI_ROLE: 'coder', ENKI_PI_TASK: project.taskDir('demo'), ENKI_PI_PROJECT: project.root }
   for (const args of [['phase', 'coding'], ['team', 'start'], ['next'], ['resume', 'coder'], ['outcome', 'coder', 'done', '--by', 'user'], ['ask', 'scout', 'x']]) {
     assert.match(project.enki(args, worker).err, /Workers can't/)
   }

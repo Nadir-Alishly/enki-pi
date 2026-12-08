@@ -159,7 +159,7 @@ export function resolveTask(root, { slug, env = process.env } = {}) {
     if (matches.length > 1) throw new Error(`"${slug}" matches several tasks: ${matches.map(task => task.id).join(', ')}`)
     return matches[0] ?? null
   }
-  if (env.ENKI_TASK && existsSync(statePath(env.ENKI_TASK))) return readState(env.ENKI_TASK)
+  if (env.ENKI_PI_TASK && existsSync(statePath(env.ENKI_PI_TASK))) return readState(env.ENKI_PI_TASK)
   const key = orchestratorKey(env)
   if (!root || !key) return null
   const bound = listTasks(root).filter(task => task.orchestratorPane === key && task.phase !== 'done')

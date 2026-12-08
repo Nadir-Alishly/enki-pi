@@ -58,15 +58,15 @@ Exit codes: 0 ok, 1 failed, 2 usage, 3 blocked, 4 timeout, 5 busy, 6 stalled.`
 const WORKER_COMMANDS = new Set(['status', 'doctor', 'help', 'report', 'secret'])
 const CAPABILITY_COMMANDS = { server: 'server', browser: 'browser' }
 
-/** The step this process is a worker for, if any. ENKI_ROLE is the older name. */
-const workerStep = () => process.env.ENKI_STEP || process.env.ENKI_ROLE || null
+/** The step this process is a worker for, if any. ENKI_PI_ROLE is the older name. */
+const workerStep = () => process.env.ENKI_PI_STEP || process.env.ENKI_PI_ROLE || null
 
 function workerMay(name) {
   if (WORKER_COMMANDS.has(name)) return true
   const capability = CAPABILITY_COMMANDS[name]
-  if (!capability || !process.env.ENKI_TASK) return false
+  if (!capability || !process.env.ENKI_PI_TASK) return false
   try {
-    return Boolean(stepCapabilities(readState(process.env.ENKI_TASK), workerStep())?.[capability])
+    return Boolean(stepCapabilities(readState(process.env.ENKI_PI_TASK), workerStep())?.[capability])
   } catch {
     return false
   }
@@ -97,7 +97,7 @@ const OPTIONS = {
 }
 
 function requireRoot() {
-  const root = process.env.ENKI_PROJECT || findProjectRoot()
+  const root = process.env.ENKI_PI_PROJECT || findProjectRoot()
   if (!root) throw new EnkiError('This is not an enki project: no .enki-pi/config.json here or above. Run /enki-init.')
   return root
 }
@@ -144,7 +144,7 @@ async function doctor() {
   // Workers load the extension from the installed package (or from ENKI_DEV_PLUGIN_DIR when working on enki itself).
   const loaded = process.env.ENKI_DEV_PLUGIN_DIR || installedPackages().some(item => resolve(item.root) === pluginRoot)
   add(Boolean(loaded), 'Enki installed in pi', loaded ? '' : 'run: pi install git:github.com/Nadir-Alishly/enki, so workers load the extension')
-  const root = process.env.ENKI_PROJECT || findProjectRoot()
+  const root = process.env.ENKI_PI_PROJECT || findProjectRoot()
   if (!root) add(false, 'Project config', 'no .enki-pi/config.json: run /enki-init')
   else {
     try {
@@ -451,7 +451,7 @@ const commands = {
     console.log(`${state.taskDir}/rules.md`)
   },
   playwright(args, flags) {
-    const root = process.env.ENKI_PROJECT || findProjectRoot()
+    const root = process.env.ENKI_PI_PROJECT || findProjectRoot()
     const config = root ? loadProjectConfig(root) : loadConfigDefaults()
     if (args[0] === 'status') console.log(playwright.status(config).join('\n'))
     else if (args[0] === 'install') {

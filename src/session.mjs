@@ -10,8 +10,8 @@ import { readState, recordEvent, resolveTask } from './state.mjs'
 
 /** Workers report their extension as live so `enki` can verify the policy is enforced. */
 export function startWorkerSession({ env = process.env, source = null } = {}) {
-  const role = env.ENKI_STEP || env.ENKI_ROLE
-  if (role && env.ENKI_TASK) recordEvent(env.ENKI_TASK, 'worker.hooks_ready', { role, source })
+  const role = env.ENKI_PI_STEP || env.ENKI_PI_ROLE
+  if (role && env.ENKI_PI_TASK) recordEvent(env.ENKI_PI_TASK, 'worker.hooks_ready', { role, source })
 }
 
 /** The orchestrator's side of a session start: record the session for the dashboard and make sure the dashboard runs. */

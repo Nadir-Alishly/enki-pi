@@ -183,7 +183,7 @@ export function makeProject(rawConfig = {}) {
   /** Writes a report as a worker would, so gates can see it. */
   const report = (slug, name, text = 'Report.\n') => writeFileSync(join(taskDir(slug), name), text)
 
-  const asWorker = (role, slug = 'demo') => ({ ENKI_STEP: role, ENKI_TASK: taskDir(slug), ENKI_PROJECT: root })
+  const asWorker = (role, slug = 'demo') => ({ ENKI_PI_STEP: role, ENKI_PI_TASK: taskDir(slug), ENKI_PI_PROJECT: root })
 
   const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, encoding: 'utf8' })
 

@@ -64,7 +64,7 @@ function gitMounts(workdir) {
   return [`${dirname(dirname(own))}:${dirname(dirname(own))}:ro`, `${own}:${own}`]
 }
 
-/** Every path the container may see, at the host's own path so worktree links, node_modules and ENKI_TASK work unchanged. */
+/** Every path the container may see, at the host's own path so worktree links, node_modules and ENKI_PI_TASK work unchanged. */
 export function mounts(state) {
   const list = [`${state.taskDir}:${state.taskDir}`, `${pluginRoot}:${pluginRoot}:ro`]
   for (const repo of state.repos) {
