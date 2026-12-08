@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { getAgent } from '../src/agents-rpc.mjs'
 import { makeProject } from './helpers/harness.mjs'
 
 const fakePi = join(import.meta.dirname, 'helpers/fake-pi.mjs')
@@ -28,6 +29,19 @@ test('workers run under enkid with no herdr: start, ask, and the reply comes bac
   assert.match(asked.out, /scout finished\./)
   assert.match(asked.out, /Fake worker \(new\) did it\./)
   assert.equal(enki(['read', 'scout']).out.trim(), 'Fake worker (new) did it.')
+})
+
+test('a finished task closes its workers', async t => {
+  const { project, enki, stop } = rpcProject()
+  t.after(stop)
+  assert.equal(enki(['task', 'new', 'demo']).code, 0)
+  const keep = process.env.ENKI_HOME
+  process.env.ENKI_HOME = project.env.ENKI_HOME // how the daemon's socket is found
+  t.after(() => (keep === undefined ? delete process.env.ENKI_HOME : (process.env.ENKI_HOME = keep)))
+  assert.ok(await getAgent('scout-demo'), 'running before')
+  const done = enki(['phase', 'done', '--abandon'])
+  assert.equal(done.code, 0, done.err)
+  assert.equal(await getAgent('scout-demo'), null)
 })
 
 test('after enkid is lost, ask brings the worker back in its old conversation', t => {

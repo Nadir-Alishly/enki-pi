@@ -1769,6 +1769,12 @@ export async function setPhase({ root, slug, phase, abandon = false }) {
 async function finishTask(task, abandon) {
   const config = loadTaskConfig(task)
   const notes = await serverCleanup(task)
+  // Nobody can see or close an enkid worker, so a finished task closes its own. A herdr pane stays for the user.
+  if (!useHerdr()) {
+    for (const { name } of Object.values(task.agents ?? {})) {
+      if (await rpc.getAgent(name)) await rpc.stopAgent(name)
+    }
+  }
   // Nothing of the task runs after this: its container, proxy and network go before its worktrees are committed.
   if (task.sandbox) sandbox.down(task)
   // A map task folded the old notes into the map, and the orchestrator has read what was dropped.
