@@ -109,13 +109,13 @@ Enki's coder writes the `Affects:` line. An agent of your own that writes code n
 
 ## Worker skills
 
-Workers start with no skills, so they aren't distracted by, or paying context for, ones they don't need. Each loads only the skills its agent lists (on the Agents page, or `skills` in its `agent.json`), plus any its workflow's step adds for this project (in the studio's inspector, or `skills` on the step).
+Workers start with no skills, so they aren't distracted by, or paying context for, ones they don't need. Each gets only the skills its agent lists (on the Agents page, or `skills` in its `agent.json`), plus any its workflow's step adds for this project (in the studio's inspector, or `skills` on the step).
 
 `enki skills` shows what each step of the project's workflow loads, and `enki skills --available` lists what's installed.
 
 - Use the skill's name, with the package's name as a prefix for a pi package's skills (`my-package:tidy`). Skills come from `~/.pi/agent/skills`, `~/.agents/skills`, `.pi/skills` and `.agents/skills` in the project, and installed pi packages.
 - A name enki can't find stops `enki task new`, before any tab opens.
-- Each listed skill's full text goes into that worker's instructions, so it costs context on every turn. Keep lists short.
+- A listed skill costs its name and description on every turn. pi advertises them, and the worker reads a skill's full text only when the work calls for it, so a worker can skip one it doesn't need. A skill that uses `${CLAUDE_…}` or `$ARGUMENTS` variables, has `disable-model-invocation: true`, or runs in a Docker sandbox (its folder isn't mounted) goes into the worker's instructions in full instead, and costs context on every turn.
 - Skills load when a worker starts. A worker that's already running keeps what it had.
 - Inline shell commands in a skill (`` !`command` ``) don't run. `enki skills` warns about them.
 - The orchestrator keeps its normal skills, because it runs on them.

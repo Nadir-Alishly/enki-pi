@@ -24,6 +24,8 @@ const projectSkills = project => join(project.root, '.pi/skills')
 /** The coder's step gets these skills, through the project's own workflow. */
 const team = (coder, extra = {}) => ({ steps: { coder: { skills: coder }, ...extra } })
 const launch = (project, name) => project.herdr.calls('agent', 'start', name)[0]
+/** The skill folders pi was told to load for a role: it lists them and reads one when the work calls for it. */
+const lazy = (project, name) => launch(project, `${name}-demo`).flatMap((arg, i, all) => (all[i - 1] === '--skill' ? [arg] : []))
 const role = (project, name) => readFileSync(join(project.taskDir('demo'), `role-${name}.md`), 'utf8')
 
 function started(config, setup, env = {}) {
@@ -44,11 +46,17 @@ test('every worker starts with no skills, and the flag is there with or without 
   }
 })
 
-test('a listed skill loads into that role and no other', () => {
+test('a listed skill goes to that role and no other, for pi to read when needed', () => {
   const project = started(team(['tidy']), p => skill(personal(p), 'tidy', 'Keep everything tidy.'))
-  assert.match(role(project, 'coder'), /## Skill: tidy/)
-  assert.match(role(project, 'coder'), /Keep everything tidy\./)
-  for (const name of ['scout', 'tester', 'qa', 'reviewer']) assert.doesNotMatch(role(project, name), /Keep everything tidy/, name)
+  assert.deepEqual(lazy(project, 'coder'), [join(personal(project), 'tidy')])
+  assert.doesNotMatch(role(project, 'coder'), /Keep everything tidy/, 'its text stays out of the role file')
+  for (const name of ['scout', 'tester', 'qa', 'reviewer']) assert.deepEqual(lazy(project, name), [], name)
+})
+
+test('a skill that needs its variables filled, or hides from the model, goes into the role file', () => {
+  const project = started(team(['hidden']), p => skill(personal(p), 'hidden', 'Only by name.', 'x\ndisable-model-invocation: true'))
+  assert.deepEqual(lazy(project, 'coder'), [])
+  assert.match(role(project, 'coder'), /Only by name\./)
 })
 
 test('a role with no skills gets no skills section', () => {
@@ -69,8 +77,7 @@ test('project skills are found from the repo up to the project root', () => {
     skill(join(p.root, 'web/.pi/skills'), 'near')
     skill(projectSkills(p), 'far')
   })
-  assert.match(role(project, 'coder'), /Body of near/)
-  assert.match(role(project, 'coder'), /Body of far/)
+  assert.deepEqual(lazy(project, 'coder'), [join(project.root, 'web/.pi/skills/near'), join(projectSkills(project), 'far')])
 })
 
 test('a personal skill wins over a project skill of the same name', () => {
@@ -78,8 +85,7 @@ test('a personal skill wins over a project skill of the same name', () => {
     skill(personal(p), 'both', 'From personal.')
     skill(projectSkills(p), 'both', 'From project.')
   })
-  assert.match(role(project, 'coder'), /From personal/)
-  assert.doesNotMatch(role(project, 'coder'), /From project/)
+  assert.deepEqual(lazy(project, 'coder'), [join(personal(project), 'both')])
 })
 
 test('package skills load by the package\'s name, from where pi installed it', () => {
@@ -93,8 +99,8 @@ test('package skills load by the package\'s name, from where pi installed it', (
   assert.equal(project.enki(['task', 'new', 'demo'], env).code, 0)
   project.approve()
   assert.equal(project.enki(['team', 'start'], env).code, 0)
-  assert.ok(role(project, 'coder').includes(`Package copy skill, root is ${folder}.`))
-  assert.match(role(project, 'coder'), /A one-skill package/)
+  assert.ok(role(project, 'coder').includes(`Package copy skill, root is ${folder}.`), 'a skill that names its package root is filled in')
+  assert.deepEqual(lazy(project, 'coder'), [single])
 })
 
 test('a package\'s nested skills, listed under pi.skills in its package.json, are found and load', () => {
@@ -107,7 +113,7 @@ test('a package\'s nested skills, listed under pi.skills in its package.json, ar
   assert.equal(project.enki(['task', 'new', 'demo'], env).code, 0)
   project.approve()
   assert.equal(project.enki(['team', 'start'], env).code, 0)
-  assert.match(role(project, 'coder'), /Grill the user/)
+  assert.deepEqual(lazy(project, 'coder'), [join(folder, 'skills', 'productivity', 'grilling')])
 })
 
 test('a skill of a package that is not installed is not found', () => {

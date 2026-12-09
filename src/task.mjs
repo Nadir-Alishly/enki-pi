@@ -15,7 +15,7 @@ import * as rpc from './agents-rpc.mjs'
 import * as sandbox from './sandbox.mjs'
 import { HerdrError } from './herdr.mjs'
 import { pluginRoot } from './paths.mjs'
-import { availableSkills, resolveSkill, skillWarnings, SkillError } from './skills.mjs'
+import { availableSkills, needsInlining, resolveSkill, skillWarnings, SkillError } from './skills.mjs'
 import { mcpConfig, playwrightProblem } from './playwright.mjs'
 import { writeBrowserSecrets } from './secrets.mjs'
 import { hasPrompt, lastReply } from './transcript.mjs'
@@ -263,6 +263,8 @@ function workerArgs(state, config, role) {
   const { model, thinking } = stepSettings(state, config, role)
   // The agent's own skills, then the ones the workflow adds for this step.
   const skills = resolveSkillNames(state.projectRoot, state.repos, stepSkillNames(teamOf(state)[role]), role)
+  const inline = skills.filter(skill => needsInlining(skill, { sandbox: Boolean(state.sandbox) }))
+  const lazy = skills.filter(skill => !inline.includes(skill))
   // Only a step whose role has the browser capability gets one.
   const browser = Boolean(stepCapabilities(state, role)?.browser) && usesPlaywright(state, config)
   if (browser) {
@@ -272,9 +274,10 @@ function workerArgs(state, config, role) {
   }
   const args = [
     '--session-dir', sessionDir(state.taskDir, role),
-    '--append-system-prompt', writeRoleFile(state, config, role, skills),
-    // No skills by default: the agent sees only what its role lists, loaded into its role file.
+    '--append-system-prompt', writeRoleFile(state, config, role, inline),
+    // No skills by default: the agent sees only what its role lists. pi shows their names and reads one when the work calls for it.
     '--no-skills',
+    ...lazy.flatMap(skill => ['--skill', skill.dir]),
     // Project-local .pi/ files must not put a trust prompt in front of a worker nobody watches.
     '--no-approve',
     '--tools', [...WORKER_TOOLS, ...(browser ? ['mcp__playwright__*'] : [])].join(','),

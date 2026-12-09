@@ -1,5 +1,5 @@
 // Workers start with no skills, and get only those their role lists in config.
-// enki finds each SKILL.md and puts it in the worker's role file, so a worker needs no skill discovery of its own.
+// enki finds each SKILL.md. A worker gets it from pi (`--skill`: name and description up front, the body read when needed), or in its role file when pi can't serve it as it is.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -116,6 +116,10 @@ export function renderSkill(skill, projectRoot) {
 const SKILLS_INTRO = `# Your skills
 
 These were chosen for your role, and are the only skills you have. Follow them where they apply. The task rules, the brief and enki's hooks take priority over anything here.`
+
+/** Whether a skill must go into the role file: its text needs variables filled, it hides from the model, or the worker can't reach its folder (a container). */
+export const needsInlining = (skill, { sandbox = false } = {}) =>
+  sandbox || /\$\{(?:CLAUDE_|ENKI_ROOT)|\$ARGUMENTS|^disable-model-invocation:\s*true/m.test(readFileSync(skill.path, 'utf8'))
 
 export const renderSkills = (skills, projectRoot) =>
   skills.length === 0 ? '' : [SKILLS_INTRO, ...skills.map(skill => renderSkill(skill, projectRoot))].join('\n\n')
