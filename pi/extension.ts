@@ -1,5 +1,5 @@
 // Enki's pi extension: loads in the orchestrator and in every worker.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { findProjectRoot } from '../src/config.mjs'
@@ -9,6 +9,7 @@ import { loadProjectConfig } from '../src/memory.mjs'
 import { present, waitingDocument } from '../src/present.mjs'
 import { pluginRoot } from '../src/paths.mjs'
 import { savePendingRequest } from '../src/request.mjs'
+import { enkiHome } from '../src/state.mjs'
 import { orchestratorPrompt, startOrchestratorSession, startWorkerSession } from '../src/session.mjs'
 import { initProject, status } from '../src/task.mjs'
 import { startJob } from '../src/jobs.mjs'
@@ -33,6 +34,15 @@ export default function (pi: ExtensionAPI) {
     const session = ctx.sessionManager?.getSessionId?.()
     if (session) process.env.PI_SESSION_ID = session
     startWorkerSession({ source: event.reason ?? null })
+    // pi's prices for the dashboard, which prices the responses of plan-billed providers (they record 0) at these rates.
+    if (!step) {
+      try {
+        const prices: Record<string, unknown> = {}
+        for (const { provider, id, cost } of ctx.modelRegistry.getAll()) if (cost && (cost.input || cost.output)) prices[`${provider}/${id}`] = { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite }
+        mkdirSync(enkiHome(), { recursive: true })
+        writeFileSync(join(enkiHome(), 'prices.json'), JSON.stringify(prices))
+      } catch {}
+    }
     // shortcut: a failure here only skips the dashboard link and session record; the policy gate never depends on it.
     try {
       startOrchestratorSession({ cwd: ctx.cwd, sessionId: ctx.sessionManager.getSessionId?.() ?? null, sessionFile: ctx.sessionManager.getSessionFile?.() ?? null, source: event.reason ?? null })

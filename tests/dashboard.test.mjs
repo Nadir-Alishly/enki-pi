@@ -112,6 +112,26 @@ test('tokens count each message once, and only complete lines', t => {
   assert.equal(Math.round(db.session(folder).usage.cost * 1e9) / 1e9, 1.0040005, 'the same entry id in another file counts too')
 })
 
+test('a response a plan-billed provider recorded at 0 is priced at the rates pi lists for the model', t => {
+  const project = makeProject()
+  const db = new TokenCache(join(project.base, 'tokens.db'))
+  const home = process.env.ENKI_HOME
+  process.env.ENKI_HOME = join(project.base, 'home')
+  t.after(() => {
+    db.close()
+    if (home === undefined) delete process.env.ENKI_HOME
+    else process.env.ENKI_HOME = home
+  })
+  mkdirSync(process.env.ENKI_HOME, { recursive: true })
+  writeFileSync(join(process.env.ENKI_HOME, 'prices.json'), JSON.stringify({ 'anthropic/claude-opus-5-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } }))
+  const folder = join(project.base, 'sessions', 'bridge')
+  const line = (id, provider, model) => ({ type: 'message', id, timestamp: '2026-11-08T10:00:00.000Z', message: { role: 'assistant', provider, model, usage: { input: 1000000, output: 1000000, cacheRead: 1000000, cacheWrite: 1000000, cost: { total: 0 } } } })
+  transcript(folder, [line('a', 'claude-bridge', 'claude-opus-5-5'), line('b', 'claude-bridge', 'some-local-model')])
+  const usage = db.session(folder).usage
+  assert.equal(Math.round(usage.cost * 1e6) / 1e6, 36.75, 'five plus 25 plus 0.5 plus 6.25 dollars for a million of each')
+  assert.equal(usage.unpriced, 4000000, 'a model pi lists no price for is left out, and said so')
+})
+
 test('a task title is the first sentence of its goal', () => {
   assert.equal(titleOf('The cart gets its own screen. The cat opens it from the header.'), 'The cart gets its own screen')
   assert.equal(titleOf('Fix the "v1.2" banner'), 'Fix the "v1.2" banner')
