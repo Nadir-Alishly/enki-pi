@@ -61,7 +61,7 @@ test('workers launch as pi with their model, thinking level, tools and session f
     assert.equal(call[call.indexOf('--thinking') + 1], 'high')
     assert.ok(call.includes('--no-approve') && call.includes('--no-skills'))
     // No enki_* tools: those are the orchestrator's. Only QA's browser adds tools.
-    assert.match(call[call.indexOf('--tools') + 1], /^read,grep,find,ls,bash,edit,write(,mcp__playwright__\*)?$/)
+    assert.match(call[call.indexOf('--tools') + 1], /^read,grep,find,ls,bash,edit,write,codemode(,mcp__playwright__\*)?$/)
     assert.match(call[call.indexOf('--append-system-prompt') + 1], /role-.*\.md$/)
   }
   const role = call => call[call.indexOf('--session-dir') + 1]

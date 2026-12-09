@@ -255,7 +255,8 @@ function stepSettings(state, config, step) {
 export const sessionDir = (taskDir, role) => join(taskDir, 'sessions', role)
 
 // Every built-in tool: what a role may do with them is the policy's call. Naming them also keeps the orchestrator's enki_* tools from a worker.
-const WORKER_TOOLS = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write']
+// codemode runs scripts that call the others in parallel and filter their output; each call a script makes still passes the policy gate on its own.
+const WORKER_TOOLS = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write', 'codemode']
 
 /** The pi command line for a worker (after `pi`), as herdr starts it in a pane. */
 function workerArgs(state, config, role) {
