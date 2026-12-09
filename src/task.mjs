@@ -130,6 +130,8 @@ async function withRepoSettings(taskDir, repos, config) {
 }
 
 const workerEnv = (state, role) => ({
+  // The ponytail pi package switches itself on in every session: a worker gets it only as a skill its agent lists.
+  PONYTAIL_DEFAULT_MODE: 'off',
   ...Object.assign({}, ...Object.values(state.env ?? {})),
   ENKI_PI_STEP: role,
   ENKI_PI_TASK: state.taskDir,
@@ -280,6 +282,8 @@ function workerArgs(state, config, role) {
     ...lazy.flatMap(skill => ['--skill', skill.dir]),
     // Project-local .pi/ files must not put a trust prompt in front of a worker nobody watches.
     '--no-approve',
+    // The folder's AGENTS.md and CLAUDE.md are for the user's own sessions: a worker's instructions are its role file and the task rules.
+    '--no-context-files',
     '--tools', [...WORKER_TOOLS, ...(browser ? ['mcp__playwright__*'] : [])].join(','),
   ]
   if (model) args.push('--model', model)

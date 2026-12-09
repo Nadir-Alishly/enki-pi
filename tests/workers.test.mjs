@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { pluginRoot } from '../src/paths.mjs'
 import test from 'node:test'
 import { startWorker } from '../src/workers.mjs'
-const piArgs = (project, ...more) => ['-e', join(pluginRoot, 'pi/extension.ts'), '--no-approve', '--no-skills', '--session-dir', join(project.taskDir('demo'), 'sessions', 'scout'), ...more]
+const piArgs = (project, ...more) => ['-e', join(pluginRoot, 'pi/extension.ts'), '--no-approve', '--no-skills', '--no-context-files', '--session-dir', join(project.taskDir('demo'), 'sessions', 'scout'), ...more]
 import { makeProject } from './helpers/harness.mjs'
 
 // Starts the real pi (no model call): the extension loads and the worker reports live over RPC.

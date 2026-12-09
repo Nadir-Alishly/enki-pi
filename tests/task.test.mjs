@@ -45,6 +45,7 @@ test('each pane knows its step and task', () => {
   for (const role of ['scout', 'planner', 'coder', 'tester', 'qa', 'reviewer']) {
     assert.equal(fake[panes[role]].env.ENKI_PI_STEP, role)
     assert.equal(fake[panes[role]].env.ENKI_PI_TASK, project.taskDir('demo'))
+    assert.equal(fake[panes[role]].env.PONYTAIL_DEFAULT_MODE, 'off', 'ponytail starts itself in every pi session, so a worker has it off unless its agent lists the skill')
   }
 })
 
@@ -59,7 +60,7 @@ test('workers launch as pi with their model, thinking level, tools and session f
   for (const call of [scout, coder, tester, qa, reviewer]) {
     assert.equal(call[call.indexOf('--kind') + 1], 'pi')
     assert.equal(call[call.indexOf('--thinking') + 1], 'high')
-    assert.ok(call.includes('--no-approve') && call.includes('--no-skills'))
+    assert.ok(call.includes('--no-approve') && call.includes('--no-skills') && call.includes('--no-context-files'))
     // No enki_* tools: those are the orchestrator's. Only QA's browser adds tools.
     assert.match(call[call.indexOf('--tools') + 1], /^read,grep,find,ls,bash,edit,write,codemode(,mcp__playwright__\*)?$/)
     assert.match(call[call.indexOf('--append-system-prompt') + 1], /role-.*\.md$/)

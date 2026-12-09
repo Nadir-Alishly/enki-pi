@@ -119,3 +119,4 @@ Workers start with no skills, so they aren't distracted by, or paying context fo
 - Skills load when a worker starts. A worker that's already running keeps what it had.
 - Inline shell commands in a skill (`` !`command` ``) don't run. `enki skills` warns about them.
 - The orchestrator keeps its normal skills, because it runs on them.
+- Workers don't read the folder's `AGENTS.md` or `CLAUDE.md` (`--no-context-files`): put what a worker needs in the project's playbook. The ponytail pi package switches itself on in every session, so workers start with it off (`PONYTAIL_DEFAULT_MODE=off`); an agent that lists the `ponytail:ponytail` skill can read it like any other.
