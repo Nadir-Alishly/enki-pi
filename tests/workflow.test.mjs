@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { readApprovedScope } from '../src/task.mjs'
 import { fullPlan, makeProject } from './helpers/harness.mjs'
 
 const passing = (config = {}) =>
@@ -131,6 +132,13 @@ test('a plan can opt out of writing tests', () => {
   flag(project, true)
   assert.equal(ask(project, 'coder').code, 0)
   assert.equal(project.enki(['verify']).code, 0, 'no tester to wait for')
+})
+
+test('only a line that is just "Tests: none" or "QA: none" opts out', () => {
+  const bullet = '# Plan\n\n- Tests: none automated beyond the HTML element-ID check\n- QA: none of the pages need it\n'
+  assert.deepEqual([readApprovedScope(bullet).tests, readApprovedScope(bullet).qa], [true, true])
+  const line = readApprovedScope('# Plan\n\n- **Tests: none**\nQA: none.\n')
+  assert.deepEqual([line.tests, line.qa], [false, false])
 })
 
 test('a baseline can run before any tests exist', () => {

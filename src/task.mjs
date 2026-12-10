@@ -1871,8 +1871,9 @@ export const readApprovedScope = plan => ({
   skip: (/^\W*Skip:\s*(.+)$/im.exec(plan)?.[1] ?? '').split(/[\s,]+/).map(item => item.toLowerCase().replace(/[^a-z0-9-]/g, '')).filter(Boolean),
   database: /^\W*Database:\W*(copy|shared|none)\b/im.exec(plan)?.[1].toLowerCase() ?? null,
   scope: [...plan.matchAll(/^\W*Scope:\s*([a-z-]+)/gim)].map(match => match[1].toLowerCase()),
-  tests: !/^\W*Tests:\W*none\b/im.test(plan),
-  qa: !/^\W*QA:\W*none\b/im.test(plan),
+  // The whole line, so a planner bullet like "Tests: none automated beyond..." isn't an opt-out.
+  tests: !/^\W*Tests:[^\w\n]*none[^\w\n]*$/im.test(plan),
+  qa: !/^\W*QA:[^\w\n]*none[^\w\n]*$/im.test(plan),
 })
 
 /**
