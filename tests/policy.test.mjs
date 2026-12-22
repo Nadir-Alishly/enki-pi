@@ -316,6 +316,17 @@ test('a literal scratch path is fine, and a literal project path after dynamic w
   assert.match(denied('scout', 'Bash', { command: `cd "$S"; echo x > ${join(web, 'src/a.js')}` }), /read-only/)
 })
 
+test('agents can use /tmp and their scratch folder, and remove a link there without touching what it points to', () => {
+  const scratch = join(taskDir, 'coder-scratch')
+  mkdirSync(scratch, { recursive: true })
+  const link = join(scratch, 'node_modules')
+  symlinkSync(join(web, 'src'), link)
+  assert.equal(denied('qa', 'Bash', { command: 'curl -s localhost:1 > /tmp/qa-body.txt; rm -f /tmp/qa-body.txt' }), null)
+  assert.equal(denied('coder', 'Bash', { command: `rm ${link}` }), null)
+  assert.equal(typeof denied('scout', 'Bash', { command: `rm ${join(web, 'src/a.js')}` }), 'string')
+  assert.equal(typeof denied('tester', 'Bash', { command: `echo x > ${link}/a.js` }), 'string', 'writing through a link is judged by where it leads')
+})
+
 test('deletes through variables stay refused', () => {
   assert.equal(typeof denied('coder', 'Bash', { command: 'S=/tmp/x; rm -rf "$S/y"' }), 'string')
 })

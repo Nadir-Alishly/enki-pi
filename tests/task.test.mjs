@@ -250,6 +250,8 @@ test('the planner learns the workflow from its graph: never from its description
   project.enki(['ask', 'coder', project.brief(), '--step', '1'])
   const failed = project.enki(['verify'])
   assert.match(failed.out, /sends failing tests nowhere, so the run waits\. You can't fix code/)
+  // Whatever the step's state, the user's word moves it on.
+  assert.equal(project.enki(['outcome', 'verify', 'pass', '--by', 'user']).code, 0)
 })
 
 test('a plan that isn’t the planner’s can’t be presented or approved', () => {

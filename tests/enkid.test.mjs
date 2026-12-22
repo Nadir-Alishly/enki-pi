@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { getAgent } from '../src/agents-rpc.mjs'
@@ -57,6 +58,46 @@ test('after enkid is lost, ask brings the worker back in its old conversation', 
   const asked = enki(['ask', 'scout', project.brief()])
   assert.equal(asked.code, 0, asked.err)
   assert.match(asked.out, /Fake worker \(continued\) did it\./)
+})
+
+test('several daemons started at once leave one, and it keeps its socket when the others go', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'enkid-'))
+  const env = { ...process.env, ENKI_HOME: home, ENKI_DAEMON_IDLE_MS: '60000' }
+  const all = Array.from({ length: 5 }, () => spawn(process.execPath, [join(import.meta.dirname, '../bin/enkid')], { env, stdio: 'ignore' }))
+  t.after(() => all.forEach(child => child.kill()))
+  await Promise.race([Promise.all(all.map(child => new Promise(done => child.once('exit', done)))), new Promise(done => setTimeout(done, 3000))])
+  const left = all.filter(child => child.exitCode === null)
+  assert.equal(left.length, 1)
+  assert.equal(JSON.parse(readFileSync(join(home, 'enkid.json'), 'utf8')).pid, left[0].pid)
+  assert.ok(existsSync(join(home, 'enkid.sock')))
+})
+
+test('a failed request that pi retries is no failure, and one that ends the run puts the step back', t => {
+  const { project, enki, stop } = rpcProject()
+  t.after(stop)
+  assert.equal(enki(['task', 'new', 'demo'], { FAKE_PI_ERRORS: 'retried' }).code, 0)
+  assert.equal(enki(['ask', 'scout', project.brief()]).code, 0)
+
+  const second = rpcProject()
+  t.after(second.stop)
+  assert.equal(second.enki(['task', 'new', 'demo'], { FAKE_PI_ERRORS: 'once' }).code, 0)
+  const failed = second.enki(['ask', 'scout', second.project.brief()])
+  assert.match(failed.out, /model request failed: socket closed\nThe step is back as it was/)
+  assert.deepEqual([second.project.state('demo').run.steps.scout.status, second.project.state('demo').run.steps.scout.visits], ['queued', 0])
+  assert.equal(second.enki(['ask', 'scout', second.project.brief()]).code, 0, 'the same brief can be sent again')
+})
+
+test('a timeout counts from the last sign of life', t => {
+  const { project, enki, stop } = rpcProject()
+  t.after(stop)
+  assert.equal(enki(['task', 'new', 'demo'], { FAKE_PI_DELAY: '3000', FAKE_PI_BUSY: '1' }).code, 0)
+  assert.equal(enki(['ask', 'scout', project.brief(), '--timeout', '1500']).code, 0, 'three seconds of work, never silent for long')
+  const quiet = rpcProject()
+  t.after(quiet.stop)
+  assert.equal(quiet.enki(['task', 'new', 'demo'], { FAKE_PI_DELAY: '3000' }).code, 0)
+  const result = quiet.enki(['ask', 'scout', quiet.project.brief(), '--timeout', '1000'])
+  assert.equal(result.code, 4)
+  assert.match(result.out, /no sign of life for 1000 ms/)
 })
 
 test('enki resume brings the task\'s workers back after enkid was lost, and a second daemon steps aside', t => {

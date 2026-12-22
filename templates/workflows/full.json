@@ -35,6 +35,6 @@
     {"from": "qa", "on": "pass", "to": "end"},
     {"from": "qa", "on": "bug", "to": ["coder", "tester"], "max": 3},
     {"from": "reviewer", "on": "approve", "to": "end"},
-    {"from": "reviewer", "on": "changes", "to": "coder", "max": 3}
+    {"from": "reviewer", "on": "changes", "to": ["coder", "tester"], "max": 3}
   ]
 }

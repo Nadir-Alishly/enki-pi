@@ -37,7 +37,7 @@ The orchestrator drives the `enki` CLI. The extension puts it on the `PATH` of p
 | `workflow` | `full` | The workflow new tasks run. See [Agents and workflows](agents-and-workflows.md) |
 | `permissionMode` | `auto` | Not used with pi: workers never wait on a prompt |
 | `sandbox` | `{ "mode": "off" }` | `"docker"` runs each task's workers, tests and dev server in one container. See [Sandbox](#sandbox) |
-| `timeouts` | 15 to 30 minutes, 2 for server start | Milliseconds per step |
+| `timeouts` | 15 to 30 minutes, 2 for server start | Milliseconds. For an agent, how long it may show no sign of life; for a command or the server, how long it may take |
 | `database` | | `copy`, `drop` and `env` for per-task databases, `default` (`copy`, `shared` or `none`) for plans without a Database line, and `enabled` (`false` stops copying) |
 | `policy` | | `secrets` and `protected` globs, and `bash` rules with `pattern` and `reason`. These can only add restrictions |
 

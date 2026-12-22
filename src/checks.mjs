@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { shell } from './sandbox.mjs'
 import { createHash } from 'node:crypto'
-import { closeSync, lstatSync, openSync, readFileSync, readlinkSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readlinkSync, statSync, writeSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { matchesGlobs } from './policy.mjs'
 
@@ -80,6 +80,8 @@ export function changedSource(repos, snapshot) {
   return changed
 }
 
+const TIMED_OUT = 124
+
 function runCommand(command, cwd, logPath, timeout, env = {}, container = null) {
   return new Promise(done => {
     const log = openSync(logPath, 'a')
@@ -98,14 +100,49 @@ function runCommand(command, cwd, logPath, timeout, env = {}, container = null) 
     const finish = code => {
       clearTimeout(timer)
       closeSync(log)
-      done(timedOut ? 124 : (code ?? 1))
+      done(timedOut ? TIMED_OUT : (code ?? 1))
     }
     child.once('error', () => finish(127))
     child.once('close', finish)
   })
 }
 
-const tail = (path, lines) => readFileSync(path, 'utf8').trimEnd().split('\n').slice(-lines).join('\n')
+const tail = (text, lines) => text.trimEnd().split('\n').slice(-lines).join('\n')
+
+// How test runners mark a failing test: node --test, TAP, Jest, Vitest, Mocha, pytest, Go.
+const FAILING = /^\s*(?:[✖✗✘×✕●]|not ok\b|--- FAIL:|FAIL(?:ED)?\b|\d+\) )\s*(.+)$/
+
+/** The failing tests a run's output names, without their numbers and timings, so two runs compare. */
+export function failureNames(output) {
+  const names = new Set()
+  for (const line of output.replace(/\x1b\[[\d;]*m/g, '').split('\n')) {
+    const name = FAILING.exec(line)?.[1].replace(/^\d+\s*-?\s*/, '').replace(/\s*\(?\d+(?:\.\d+)?\s*m?s\)?$/, '').replace(/:$/, '').trim()
+    if (name) names.add(name)
+  }
+  return [...names]
+}
+
+const keyOf = result => `${result.repo}: ${result.command}`
+
+/** What failed before any work, for `newFailures`: each failing command, with the tests it names. */
+export const baselineFailures = results => Object.fromEntries(results.filter(result => result.code !== 0).map(result => [keyOf(result), failureNames(result.output)]))
+
+/**
+ * Which failures weren't there at the baseline, and which commands failed then too but don't name
+ * their failing tests, so nobody can tell whether they are the same.
+ */
+export function newFailures(results, baseline = {}) {
+  const fresh = []
+  const unclear = []
+  for (const result of results.filter(item => item.code !== 0)) {
+    const before = baseline[keyOf(result)]
+    const names = failureNames(result.output)
+    if (!before || result.code === TIMED_OUT) fresh.push(keyOf(result))
+    else if (before.length === 0 || names.length === 0) unclear.push(keyOf(result))
+    else fresh.push(...names.filter(name => !before.includes(name)))
+  }
+  return { fresh, unclear }
+}
 
 /** Runs each repo's test, lint and gate commands. */
 export async function runChecks({ repos, config, taskDir, label, timeout, envFor = () => ({}), container = null }) {
@@ -115,8 +152,11 @@ export async function runChecks({ repos, config, taskDir, label, timeout, envFor
     const commands = [...source.test, ...source.lint, ...(source.gate?.commands ?? [])]
     const logPath = join(taskDir, `verify-${label}-${repo.name.replaceAll('/', '-')}.log`)
     for (const command of commands) {
+      // The log is added to, run after run: this command's output starts where it ends now.
+      const from = existsSync(logPath) ? statSync(logPath).size : 0
       const code = await runCommand(command, repo.workdir, logPath, timeout, envFor(repo), container)
-      results.push({ repo: repo.name, command, code, logPath, tail: code === 0 ? '' : tail(logPath, 20) })
+      const output = code === 0 ? '' : readFileSync(logPath).subarray(from).toString('utf8')
+      results.push({ repo: repo.name, command, code, logPath, output, tail: tail(output, 20) })
     }
   }
   return results

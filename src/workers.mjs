@@ -73,7 +73,8 @@ export async function startWorker({ taskDir, role, args, cwd, env = {}, containe
     async prompt(message) {
       let failure = null
       const offError = this.on(record => {
-        if (record.type === 'message_end' && record.message?.role === 'assistant' && record.message.stopReason === 'error') failure = record.message.errorMessage ?? 'the model request failed'
+        // pi retries a failed request by itself: only how the last one went counts.
+        if (record.type === 'message_end' && record.message?.role === 'assistant') failure = record.message.stopReason === 'error' ? record.message.errorMessage ?? 'the model request failed' : null
       })
       let off
       const settled = new Promise(done => { off = this.on(record => record.type === 'agent_settled' && done(record)) })

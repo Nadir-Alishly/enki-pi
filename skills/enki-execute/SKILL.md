@@ -7,7 +7,7 @@ description: Runs an approved enki task through its workflow, from the baseline 
 
 The approved plan is in `<task folder>/approved-plan.md`, and the workflow it runs in `<task folder>/workflow.json`. Enki runs the workflow: it decides which steps are ready, routes each step's outcome to the next, and refuses to start a step out of turn. Your job is to brief the ready steps, run the built-in ones, and deal with what's handed to you.
 
-Write each brief to `<task folder>/briefs/`, and run every `enki ask`. A brief names its plan steps: `enki ask <step> <brief> --step N`, or `--step 2,3,4` for several. **One visit does all of a step's open plan steps:** when the plan gives the coder steps 2–4, brief them together in one ask. The workflow moves on (tests, QA) after each visit, so a visit that does part of the work gets checked as if it were all of it. Enki adds the rules, the report path, what led the step here, and the outcomes it can report.
+Write each brief to `<task folder>/briefs/`, and run every `enki ask`. **One visit does all of a step's open plan steps:** when the plan gives the coder steps 2–4, brief them together in one `enki ask <step> <brief>`. Add `--step N` only for a visit that does part of them. The workflow moves on (tests, QA) after each visit, so a visit that does part of the work gets checked as if it were all of it. Enki adds the rules, the report path, what led the step here, and the outcomes it can report.
 
 What goes in a brief:
 
@@ -35,8 +35,8 @@ Run `enki phase coding`, then `enki next` once. It lists the ready steps, each w
 What `enki verify` does as a step:
 
 - **Passed:** its `pass` edge runs.
-- **Failed:** its `fail` edge runs, usually back to the coder, with the failing output in its report.
-- **Failing since the baseline:** have a step that writes tests confirm no failure is new, then run `enki verify --known-failures`. Enki refuses this if the baseline passed.
+- **Failed:** enki lists the failures that are new since the baseline, and its `fail` edge runs, usually back to the coder. Put the new ones in the brief. Failures from before the work count as passed by themselves.
+- **Can't tell:** a command that failed at the baseline too but doesn't name its failing tests comes to you. Compare the two logs. If nothing is new, `enki verify --known-failures` accepts the run without repeating it.
 
 A step that reports without having been briefed properly, or that finishes without reporting an outcome, counts as `error` and comes to you.
 
@@ -47,7 +47,7 @@ An outcome the workflow doesn't wire anywhere comes to you, the orchestrator: QA
 1. Read the step's report.
 2. Fix what you can yourself: start the server QA couldn't (`enki server start`), or correct the config. If it's about what the task should do, that's the user's: ask them.
 3. Send it back to work: `enki resume <step> --note "<what you did>"`. The note goes into its next brief.
-4. If it needs a decision only the user can make, ask them. If they decide the outcome (for example "accept QA as passed"), run `enki outcome <step> <outcome> --by user`. Never pass `--by user` without their words.
+4. If it needs a decision only the user can make, ask them. If they decide the outcome (for example "accept QA as passed"), run `enki outcome <step> <outcome> --by user`. It works for any step that isn't working right now, whether or not it came to you: also to accept a `bug` QA reported, or to skip a step that is waiting. Never pass `--by user` without their words.
 
 A loop that hit its limit can only go on through the user. A step handed to you more than its limit (2 by default) stops the task: tell the user what's open.
 

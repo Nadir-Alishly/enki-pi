@@ -169,6 +169,7 @@ test('the reviewer gets exactly the files changed since its last review', () => 
   write(project, 'src/fix.js')
   write(project, 'tests/fix.test.js')
   ask(project, 'coder')
+  ask(project, 'tester')
   ask(project, 'qa')
   assert.equal(project.enki(['verify']).code, 0)
   ask(project, 'reviewer')

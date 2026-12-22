@@ -682,7 +682,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
         { class: 'aform__grid aform__grid--3' },
         field('ad-model', 'Model', model),
         field('ad-effort', 'Thinking', effort),
-        h('div', { class: 'aform' }, h('label', { for: 'ad-to' }, 'Timeout'), h('div', { class: 'askill__add', style: { alignItems: 'center' } }, timeout, h('span', { class: 'libcard2__muted' }, 'min')), h('span', { class: 'aform__help' }, 'How long one visit may take before enki hands it back.'), errs.timeout && h('span', { class: 'aform__err' }, `Error: ${errs.timeout}`)),
+        h('div', { class: 'aform' }, h('label', { for: 'ad-to' }, 'Timeout'), h('div', { class: 'askill__add', style: { alignItems: 'center' } }, timeout, h('span', { class: 'libcard2__muted' }, 'min')), h('span', { class: 'aform__help' }, 'How long it may show no sign of life before enki tells you.'), errs.timeout && h('span', { class: 'aform__err' }, `Error: ${errs.timeout}`)),
       ),
       h(
         'div',

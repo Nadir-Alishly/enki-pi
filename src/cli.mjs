@@ -25,6 +25,13 @@ import { readState, resolveTask } from './state.mjs'
 import * as rpc from './agents-rpc.mjs'
 import { loadSecrets, removeSecret, setSecret } from './secrets.mjs'
 
+/** All of stdin. Read as a stream: a terminal behind a pipe has nothing to give until the user has typed. */
+async function readStdin() {
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  return Buffer.concat(chunks).toString('utf8')
+}
+
 const USAGE = `enki: orchestration for pi
 
 Setup     enki doctor | enki init | enki validate | enki skills [--available]
@@ -267,7 +274,7 @@ const commands = {
     }
     throw new EnkiError('Usage: enki memory check | enki memory sync | enki memory merge <slug>', EXIT.usage)
   },
-  secret(args) {
+  async secret(args) {
     const [action, name, ...rest] = args
     const root = requireRoot()
     if (workerStep() && !['get', 'list'].includes(action)) throw new EnkiError('Workers only read secrets: enki secret get <name>.', EXIT.usage)
@@ -286,7 +293,7 @@ const commands = {
     if (action === 'remove') return console.log(removeSecret(config.id, name) ? `Removed ${name}.` : `No secret "${name}".`)
     if (action !== 'set') throw new EnkiError('Usage: enki secret set <name> [<value>] | get <name> | list | remove <name>', EXIT.usage)
     // From the argument, else from stdin, so a value can stay off the command line.
-    const value = rest.length ? rest.join(' ') : process.stdin.isTTY ? '' : readFileSync(0, 'utf8').replace(/\r?\n$/, '')
+    const value = rest.length ? rest.join(' ') : process.stdin.isTTY ? '' : (await readStdin()).replace(/\r?\n$/, '')
     try {
       setSecret(task.ensureProjectId(root, config), name, value)
     } catch (error) {
@@ -321,8 +328,8 @@ const commands = {
   async team(args, flags) {
     const root = requireRoot()
     if (args[0] !== 'start') throw new EnkiError('Usage: enki team start', EXIT.usage)
-    const { started } = await task.teamStart({ root, slug: flags.task })
-    console.log(`Started: ${started.join(', ')}`)
+    const { started, notes } = await task.teamStart({ root, slug: flags.task })
+    console.log([`Started: ${started.join(', ')}`, ...notes].join('\n'))
   },
   async start(args, flags) {
     const target = role(args[0])
@@ -412,9 +419,9 @@ const commands = {
     if (args.length !== 1) throw new EnkiError('Usage: enki report <outcome>', EXIT.usage)
     console.log(task.reportOutcome({ outcome: args[0] }))
   },
-  outcome(args, flags) {
+  async outcome(args, flags) {
     if (args.length !== 2) throw new EnkiError('Usage: enki outcome <step> <outcome> --by user [--note "..."]', EXIT.usage)
-    console.log(task.overrideOutcome({ root: requireRoot(), slug: flags.task, step: role(args[0]), outcome: args[1], by: flags.by, note: flags.note ?? null }))
+    console.log(await task.overrideOutcome({ root: requireRoot(), slug: flags.task, step: role(args[0]), outcome: args[1], by: flags.by, note: flags.note ?? null }))
   },
   async answer(args, flags) {
     if (args.length !== 2) throw new EnkiError('Usage: enki answer <step> <option|trust> [--by user]', EXIT.usage)

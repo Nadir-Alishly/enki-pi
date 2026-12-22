@@ -45,18 +45,18 @@ Enki warns, without refusing, about risky combinations: a browser without the de
 - **End:** the task is done, and the orchestrator updates each repo's map (or notes) and writes the report.
 
 ```json
-{ "from": "reviewer", "on": "changes", "to": "coder", "max": 3 }
+{ "from": "reviewer", "on": "changes", "to": ["coder", "tester"], "max": 3 }
 ```
 
 - **Before and after the plan:** the steps before Approval are read-only, a spec step before Spec approval and a planning step after it. A planning step may send the work back to a spec step, and nowhere else before Spec approval. The steps after Approval do the work.
 - **Workflows from before specs:** enki adds the spec writer and Spec approval before the planning step when it loads one, and says so. Save it in the studio to keep them. A task keeps the workflow it started with.
 - **Targets:** an edge goes to one or more steps (in parallel), or to End.
-- **Hand-offs:** an outcome with no edge goes back to the orchestrator, like QA's `blocked`, so you only wire what moves the work on. The step waits while the rest carries on. The orchestrator fixes what it can and resumes the step (`enki resume <step> --note "..."`), or asks you, and passes on your decision with `enki outcome <step> <outcome> --by user`. A step handed off more than twice stops the task.
+- **Hand-offs:** an outcome with no edge goes back to the orchestrator, like QA's `blocked`, so you only wire what moves the work on. The step waits while the rest carries on. The orchestrator fixes what it can and resumes the step (`enki resume <step> --note "..."`), or asks you, and passes on your decision with `enki outcome <step> <outcome> --by user`. Your decision works on any step, not just one that was handed off: it can accept what QA reported as a bug, or skip a step that is waiting, until another agent has started on its outcome. A step handed off more than twice stops the task.
 - **Models and skills:** a step can set its own `model` and `effort`, which win over its agent's, and add `skills` to its agent's own. This is how a project tunes its agents, through its own workflow.
 - **Positions:** `layout` keeps where each step sits in the dashboard's studio, and `routes` where each line runs. Enki ignores both when running.
 - **Loops:** every loop needs a `max`. Past it, only you decide.
 - **Waiting:** a step starts only once every step that sends it work has done so, counting a loop's line (one with a `max`) as enough on its own. It also waits while any step before it is still working, so findings arrive together and nothing runs on code that's about to change.
-- **Built-in steps:** `verify` (Tests in the dashboard) runs the project's test, lint and gate commands itself, with no agent and no tokens, and reports `pass` or `fail` from their exit codes.
+- **Built-in steps:** `verify` (Tests in the dashboard) runs the project's test, lint and gate commands itself, with no agent and no tokens, and reports `pass` or `fail` from their exit codes. It compares the failing tests with the run before the work: failures that were already there count as passed, and new ones are listed by name. When a command that failed before doesn't name its failing tests, the orchestrator decides.
 
 **What agents know about a workflow** comes from its graph alone. The planner's brief carries a summary enki writes from it: each step, what its agent may do, where each outcome goes, and what no step does (write tests, use a browser, review the work, fix failing tests). A plan that counts on work no step may do goes back to the planner before you see it: with no step that writes tests, it has to say `Tests: none`. The `description` is only for people choosing a workflow: agents never see it, and the task's own copy of the workflow leaves it out. A duplicate starts without one.
 

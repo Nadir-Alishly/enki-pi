@@ -1,5 +1,5 @@
 // enkid: the one process per computer that owns the pi workers. The enki CLI runs once per command, so it asks this over a local socket.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { enkiHome } from './state.mjs'
@@ -12,15 +12,36 @@ const IDLE_EXIT_MS = () => Number(process.env.ENKI_DAEMON_IDLE_MS) || 10 * 60 * 
 const alive = () =>
   new Promise(done => {
     const probe = request({ socketPath: socketPath(), path: '/health', method: 'POST' }, response => { response.resume(); done(true) })
-    probe.on('error', () => done(false))
+    // Only these two mean nobody is there: any other error is a daemon too busy to answer.
+    probe.on('error', error => done(!['ENOENT', 'ECONNREFUSED'].includes(error.code)))
     probe.end()
   })
 
+/** Runs `fn` while no other enkid is starting: `enki team start` asks for one from several places at once. */
+async function startingAlone(fn) {
+  const lock = `${socketPath()}.lock`
+  mkdirSync(dirname(lock), { recursive: true })
+  for (;;) {
+    try {
+      closeSync(openSync(lock, 'wx'))
+      break
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now())
+      if (age > 10000) rmSync(lock, { force: true }) // Left by one that died while starting.
+      else await new Promise(done => setTimeout(done, 25))
+    }
+  }
+  try {
+    return await fn()
+  } finally {
+    rmSync(lock, { force: true })
+  }
+}
+
 /** Serves until shut down, or until it has had no workers for a while. */
 export async function serve() {
-  // A second daemon would take the socket from the first and its workers: if one answers, this one has nothing to do.
-  if (await alive()) process.exit(0)
-  const agents = new Map() // name -> { worker, status: 'idle' | 'working', error, session }
+  const agents = new Map() // name -> { worker, status: 'idle' | 'working', error, session, active }
   let lastBusy = Date.now()
 
   const status = name => {
@@ -32,9 +53,10 @@ export async function serve() {
     if (status(name)) return { started: false }
     const worker = await startWorker({ taskDir, role, args, cwd, env, container })
     const session = args[args.indexOf('--session-dir') + 1]
-    const agent = { worker, status: 'idle', error: null, session, tool: null }
+    const agent = { worker, status: 'idle', error: null, session, tool: null, active: Date.now() }
     // The worker's own events say what it is doing: no transcript reading needed.
     worker.on(record => {
+      agent.active = Date.now()
       if (record.type === 'tool_execution_start') agent.tool = record.toolName ?? null
       else if (record.type === 'tool_execution_end' || record.type === 'agent_settled') agent.tool = null
     })
@@ -45,19 +67,20 @@ export async function serve() {
   function prompt({ name, message }) {
     const agent = agents.get(name)
     if (!status(name)) throw Object.assign(new Error(`${name} is not running`), { code: 'agent_not_found' })
-    Object.assign(agent, { status: 'working', error: null })
+    Object.assign(agent, { status: 'working', error: null, active: Date.now() })
     agent.worker.prompt(message).catch(error => { agent.error = error.message }).finally(() => { agent.status = 'idle' })
     return { agent_status: 'working' }
   }
 
+  /** `timeout` is how long the worker may show no sign of life, not how long the work may take. */
   async function wait({ name, until, timeout }) {
-    const deadline = Date.now() + timeout
+    const from = Date.now()
     for (;;) {
       const now = status(name)
       // "done" and "idle" are the same here: a worker never waits on a dialog, it has finished or it is working.
       if (!now) throw Object.assign(new Error(`${name} is not running`), { code: 'agent_not_found' })
       if (until.includes(now.agent_status) || (now.agent_status === 'idle' && until.includes('done'))) return now
-      if (Date.now() > deadline) return { timeout: true }
+      if (Date.now() - Math.max(from, agents.get(name).active) > timeout) return { timeout: true }
       await new Promise(done => setTimeout(done, 100))
     }
   }
@@ -98,9 +121,16 @@ export async function serve() {
   })
 
   const path = socketPath()
-  mkdirSync(dirname(path), { recursive: true })
-  if (existsSync(path)) rmSync(path) // A leftover from a daemon that died: the client only starts one after a failed connect.
-  server.listen(path, () => writeFileSync(join(enkiHome(), 'enkid.json'), JSON.stringify({ pid: process.pid })))
+  // A second daemon would take the socket from the first and its workers: if one answers, this one has nothing to do.
+  const serving = await startingAlone(async () => {
+    if (await alive()) return false
+    rmSync(path, { force: true }) // A leftover from a daemon that died.
+    await new Promise((done, fail) => server.once('error', fail).listen(path, done))
+    writeFileSync(join(enkiHome(), 'enkid.json'), JSON.stringify({ pid: process.pid }))
+    return true
+  })
+  if (!serving) process.exit(0)
+  const own = statSync(path).ino
 
   // It never exits while it owns a worker; with none it leaves after a quiet spell.
   const timer = setInterval(() => {
@@ -108,6 +138,8 @@ export async function serve() {
     else if (Date.now() - lastBusy > IDLE_EXIT_MS()) process.exit(0)
   }, 1000)
   timer.unref()
-  process.on('exit', () => rmSync(path, { force: true }))
+  process.on('exit', () => {
+    if (statSync(path, { throwIfNoEntry: false })?.ino === own) rmSync(path, { force: true })
+  })
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => routes.shutdown())
 }

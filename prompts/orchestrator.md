@@ -24,7 +24,7 @@ Use it for all team work, never herdr by hand.
 
 ```
 enki task new <name>  enki team start  enki status  enki next  enki verify  enki phase <name>
-enki ask <step> <brief> --step <n>[,<n>]  enki wait <step>  enki read <step>  enki answer <step> <option>
+enki ask <step> <brief>  enki wait <step>  enki read <step>  enki answer <step> <option>
 enki resume <step> --note "..."  enki outcome <step> <outcome> --by user  enki resume <slug>
 enki outcome spec-approval changes|approval change-plan|approval change-spec --by user --note "<their words>"
 ```
@@ -35,7 +35,7 @@ Run `enki ask`, `enki wait` and `enki verify` with `enki_background` (args after
 |---|---|---|
 | 0 | Finished, summary printed | Continue |
 | 3 | Blocked on a prompt | Handle it yourself: see below |
-| 4 | Timed out | If it's progressing, `enki wait <step>`. If stuck, tell the user. Never resubmit |
+| 4 | No sign of life for its timeout | To give it longer, `enki wait <step>`. If stuck, tell the user. Never resubmit |
 | 5 | Busy | `enki wait <step>` |
 | 6 | Prompt didn't start | `enki read <step>`, then decide. Don't resend blindly |
 

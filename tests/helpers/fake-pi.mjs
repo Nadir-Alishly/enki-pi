@@ -18,6 +18,9 @@ recordEvent(process.env.ENKI_PI_TASK, 'worker.hooks_ready', { role: process.env.
 const say = (role, text) => appendFileSync(file, `${JSON.stringify({ type: 'message', message: { role, content: [{ type: 'text', text }] } })}\n`)
 const out = record => process.stdout.write(`${JSON.stringify(record)}\n`)
 
+const failure = () => out({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: 'socket closed' } })
+let errors = process.env.FAKE_PI_ERRORS ?? null
+
 let buffer = ''
 process.stdin.setEncoding('utf8').on('data', chunk => {
   buffer += chunk
@@ -28,7 +31,16 @@ process.stdin.setEncoding('utf8').on('data', chunk => {
     if (command.type !== 'prompt') continue
     say('user', command.message)
     out({ type: 'tool_execution_start', toolName: 'read' })
+    if (errors) failure()
+    if (errors === 'once') {
+      errors = null
+      out({ type: 'agent_settled' })
+      continue
+    }
+    const busy = process.env.FAKE_PI_BUSY ? setInterval(() => out({ type: 'message_update' }), 200) : null
     setTimeout(() => {
+      clearInterval(busy)
+      out({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop' } })
       out({ type: 'tool_execution_end', toolName: 'read' })
       say('assistant', `Fake worker (${args.includes('--continue') ? 'continued' : 'new'}) did it.`)
       out({ type: 'agent_settled' })

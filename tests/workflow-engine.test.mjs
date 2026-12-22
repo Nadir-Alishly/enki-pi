@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { builtinRoles } from '../src/agents.mjs'
-import { awaitingApproval, describeWorkflow, workflowGaps, workflowWarnings, waitsFor, loadWorkflows, notReady, phasesOf, readySteps, reopenPlan, reopenSpec, resolveWorkflow, savedBeforeSpecs, waitingApproval, resumeStep, routeOutcome, runEnded, startRun, startStep, switchWorkflow, upgradeWorkflow, withoutSteps, workflowProblems } from '../src/workflow.mjs'
+import { awaitingApproval, describeWorkflow, workflowGaps, workflowWarnings, waitsFor, loadWorkflows, notReady, phasesOf, readySteps, reopenPlan, reopenSpec, resolveWorkflow, savedBeforeSpecs, waitingApproval, resumeStep, routeOutcome, runEnded, startRun, startStep, switchWorkflow, upgradeWorkflow, withoutSteps, workflowProblems, undoOutcome } from '../src/workflow.mjs'
 
 const roles = builtinRoles()
 const workflows = loadWorkflows(null)
@@ -345,11 +345,28 @@ test('a step starts only once every input has fired, and never while the work it
   assert.deepEqual(run.steps.reviewer.inputs.map(input => `${input.from}:${input.outcome}`), ['qa:pass', 'verify:pass', 'qa:pass'])
   step(run, mine, 'reviewer', 'changes') // a later round: both inputs fired before
   step(run, mine, 'coder', 'done')
+  step(run, mine, 'tester', 'done')
   step(run, mine, 'verify', 'pass')
   assert.match(notReady(run, mine, 'reviewer'), /waits for qa/, 'an old pass from QA doesn’t count while QA checks again')
   startStep(run, 'qa')
   routeOutcome(run, mine, 'qa', 'bug') // the coder and tester work again
   assert.match(notReady(run, mine, 'reviewer'), /waits for .*coder.* to finish first: the work it gets comes through/, 'nothing goes to review while upstream rework is under way')
+})
+
+test('an outcome can be taken back until a step it sent work to has started', () => {
+  const run = approved(full)
+  step(run, full, 'coder', 'done')
+  step(run, full, 'tester', 'done')
+  step(run, full, 'qa', 'bug')
+  assert.deepEqual([run.steps.coder.status, run.steps.tester.status, run.edges['qa:bug']], ['queued', 'queued', 1])
+  assert.equal(undoOutcome(run, full, 'qa'), null)
+  assert.deepEqual([run.steps.coder.status, run.steps.tester.status, run.edges['qa:bug']], ['idle', 'idle', 0], 'nobody is sent to fix it')
+  routeOutcome(run, full, 'qa', 'pass')
+  assert.equal(run.endReached, true)
+  // Work another step sent stays.
+  step(run, full, 'verify', 'fail')
+  startStep(run, 'coder')
+  assert.match(undoOutcome(run, full, 'verify'), /coder already started on verify's "fail"/)
 })
 
 test('an older workflow’s waitFor loads, and is dropped', () => {

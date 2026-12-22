@@ -75,9 +75,10 @@ function canonical(path) {
   }
 }
 
-function toAbsolute(ctx, path) {
+function toAbsolute(ctx, path, { follow = true } = {}) {
   const expanded = path === '~' || path.startsWith('~/') ? join(homedir(), path.slice(1)) : path
-  return canonical(isAbsolute(expanded) ? resolve(expanded) : resolve(ctx.cwd, expanded))
+  const absolute = isAbsolute(expanded) ? resolve(expanded) : resolve(ctx.cwd, expanded)
+  return follow ? canonical(absolute) : join(canonical(dirname(absolute)), basename(absolute))
 }
 
 function isSecret(path, ctx) {
@@ -87,11 +88,8 @@ function isSecret(path, ctx) {
   return matchesGlobs(name, DEFAULT_POLICY.secrets) || matchesGlobs(inProject, ctx.config?.policy?.secrets ?? [])
 }
 
-/** A session's scratch space. Never an exception for the project itself, wherever that lives. */
-function isScratch(ctx, path) {
-  const dir = join(tmpdir(), `enki-${process.getuid?.() ?? 0}`)
-  return isInside(path, dir) && !isInside(path, ctx.root)
-}
+/** The computer's temp folder is scratch space. Never an exception for the project itself, wherever that lives. */
+const isScratch = (ctx, path) => isInside(path, canonical(tmpdir())) && !isInside(path, ctx.root)
 
 function repoFor(ctx, path) {
   return ctx.state?.repos.find(repo => isInside(path, repo.workdir)) ?? null
@@ -171,8 +169,8 @@ function workerWrite(ctx, path) {
   return null
 }
 
-function checkWrite(ctx, rawPath) {
-  const path = toAbsolute(ctx, rawPath)
+function checkWrite(ctx, rawPath, options) {
+  const path = toAbsolute(ctx, rawPath, options)
   if (isSecret(path, ctx)) return `Secrets are off-limits: ${basename(path)}.`
   if (matchesGlobs(relative(ctx.root, path).split(sep).join('/'), ctx.config?.policy?.protected ?? [])) {
     return `This project protects ${relative(ctx.root, path)}.`
@@ -264,7 +262,8 @@ function checkBash(ctx, command) {
     for (const target of writeTargets(parsed)) {
       // A path only the shell can resolve can't be judged here. docs/security.md states this limit.
       if (isDynamic(target) || (!cwdKnown && !isAbsolute(target) && !target.startsWith('~'))) continue
-      const reason = checkWrite({ ...ctx, cwd }, target)
+      // Removing a link removes the link, not what it points to.
+      const reason = checkWrite({ ...ctx, cwd }, target, { follow: basename(parsed.tokens[0]) !== 'rm' })
       if (reason) return reason
     }
   }
