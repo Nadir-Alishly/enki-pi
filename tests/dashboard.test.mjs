@@ -10,6 +10,7 @@ import { TokenCache } from '../dashboard/tokens.mjs'
 import { titleOf, windowFor } from '../dashboard/model.mjs'
 import { addUsage, emptyUsage } from '../dashboard/pricing.mjs'
 import * as rpc from '../src/agents-rpc.mjs'
+import { groupTools } from '../dashboard/tools.mjs'
 import { makeProject } from './helpers/harness.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -78,6 +79,27 @@ function transcript(path, lines) {
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, lines.map(line => `${JSON.stringify(line)}\n`).join(''))
 }
+
+test('the tools pi lists are grouped by server and extension, and a server that is off still shows', () => {
+  const { own, groups } = groupTools(
+    [
+      { name: 'read', source: 'builtin' },
+      { name: 'powershell', source: 'builtin' },
+      { name: 'enki_next', source: '../enki-pi' },
+      { name: 'read_mcp_resource', source: 'builtin' },
+      { name: 'tool_search', description: '# Tool discovery\n\nSearches tools. Then more.', source: 'builtin' },
+      { name: 'mcp__my_figma__get_screenshot', description: 'A PNG.', server: 'my-figma', source: 'builtin' },
+      { name: 'make_image', source: 'npm:images' },
+    ],
+    ['my-figma', 'sentry'],
+  )
+  assert.deepEqual(own, [{ name: 'tool_search', description: 'Searches tools.' }])
+  assert.deepEqual(groups.map(group => [group.name, group.kind, group.prefix, group.tools.map(tool => tool.name)]), [
+    ['my-figma', 'mcp', 'mcp__my_figma__', ['mcp__my_figma__get_screenshot']],
+    ['sentry', 'mcp', 'mcp__sentry__', []],
+    ['npm:images', 'extension', null, ['make_image']],
+  ])
+})
 
 /** A copy with its cost rounded past float noise, for comparing. */
 const rounded = item => ({ ...item, usage: { ...item.usage, cost: Math.round(item.usage.cost * 1e9) / 1e9 } })
@@ -479,6 +501,18 @@ test('the Agents page reads every agent openly, and creates, exports and removes
   assert.equal(existsSync(join(project.env.ENKI_HOME, 'library/agents/docs')), false)
   assert.equal((await post({ action: 'import', bundle: exported.json(), approve: true })).status, 200)
   assert.equal((await dash.get('/agents.js')).status, 200)
+  // Enki's own agents take a choice of tools; the user's save theirs with the agent.
+  const qa = async () => (await dash.get('/api/projects/proj1/agents')).json().agents.find(item => item.id === 'qa').tools
+  assert.equal((await post({ action: 'tools', id: 'qa', tools: ['grep', 'mcp__figma__*'] })).status, 200)
+  assert.deepEqual(await qa(), ['grep', 'mcp__figma__*'])
+  for (const tools of [['a,b'], ['*'], ['enki_phase'], 'grep']) assert.equal((await post({ action: 'tools', id: 'qa', tools })).status, 400, String(tools))
+  assert.equal((await post({ action: 'tools', id: 'docs', tools: [] })).status, 400)
+  assert.equal((await post({ action: 'tools', id: 'qa', tools: null })).status, 200)
+  assert.equal(await qa(), undefined)
+  const shared = { ...exported.json(), agent: { ...exported.json().agent, id: 'design', name: 'Design', tools: ['mcp__figma__*'] } }
+  assert.equal((await post({ action: 'inspect', bundle: shared })).json().agents[0].uses, 'Uses mcp__figma__*', 'an import says which tools it brings')
+  const failed = (await dash.get('/api/tools')).json()
+  assert.match(failed.error, /didn’t list its tools/)
 })
 
 test('the task view gets its workflow’s graph, where the run is, and how to draw each step', async t => {

@@ -71,6 +71,21 @@ test('workers launch as pi with their model, thinking level, tools and session f
   assert.ok(!scout.includes('--model') && !coder.includes('--model'), 'no model set: the user\'s pi default runs')
 })
 
+test('an agent gets the tools picked for it and no others, and keeps them for the whole task', () => {
+  const project = makeProject()
+  mkdirSync(project.env.ENKI_HOME, { recursive: true })
+  const picks = join(project.env.ENKI_HOME, 'tools.json')
+  writeFileSync(picks, JSON.stringify({ qa: ['grep', 'codemode', 'mcp__figma__*'], coder: ['edit'], reviewer: 'broken' }))
+  approved(project)
+  writeFileSync(picks, '{}')
+  assert.equal(project.enki(['team', 'start']).code, 0)
+  const flags = name => { const call = launch(project, name); return [call[call.indexOf('--tools') + 1], call.includes('--no-mcp')] }
+  // read, bash and write come with every agent; QA's browser comes with its capability.
+  assert.deepEqual(flags('qa-demo'), ['grep,codemode,mcp__figma__*,read,bash,write,mcp__playwright__*', false])
+  assert.deepEqual(flags('coder-demo'), ['edit,read,bash,write', true], 'no server named: pi would keep them all')
+  assert.deepEqual(flags('reviewer-demo'), ['read,grep,find,ls,bash,edit,write,codemode', false], 'a broken pick is the default')
+})
+
 test('an agent with no model runs on the chat model, unless the user picked one for it', () => {
   const project = makeProject()
   mkdirSync(project.env.ENKI_HOME, { recursive: true })

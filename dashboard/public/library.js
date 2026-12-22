@@ -171,7 +171,7 @@ export function createLibrary({ h, getJson, postJson, learnRoles, roleOf, editHr
             ? h('div', { class: 'msgbar msgbar--danger', role: 'alert' }, h('span', {}, h('strong', {}, 'Can’t import: '), pending.problems.join(' · ')))
             : [
                 h('p', { class: 'aform__help' }, pending.agents.length ? 'Importing adds these agents to your library, with their permissions. Check them before you confirm:' : 'It uses only enki’s own agents, so it grants nothing new.'),
-                pending.agents.length > 0 && h('ul', { class: 'importroles' }, pending.agents.map(agent => h('li', {}, h('strong', {}, agent.name), h('span', { class: 'mono muted' }, ` ${agent.id}`), ': ', capabilityText(agent.capabilities)))),
+                pending.agents.length > 0 && h('ul', { class: 'importroles' }, pending.agents.map(agent => h('li', {}, h('strong', {}, agent.name), h('span', { class: 'mono muted' }, ` ${agent.id}`), ': ', capabilityText(agent.capabilities), `. ${agent.uses}`))),
                 pending.warnings.map(warning => h('p', { class: 'aform__warn' }, warning)),
               ],
           h(

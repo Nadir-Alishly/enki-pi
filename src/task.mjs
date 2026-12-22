@@ -5,7 +5,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmdirSync, rm
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { isBranchName, ROLES } from './config.mjs'
-import { hasTeam, loadRoles, snapshotTeam, stepCapabilities, teamOf } from './agents.mjs'
+import { hasTeam, loadRoles, snapshotTeam, stepCapabilities, teamOf, toolFlags } from './agents.mjs'
 import { APPROVALS, reopenSpec, specReport, stripLoaded, waitingApproval, describeWorkflow, workflowGaps, workflowLine, edgeFor, handOffStep, planCheck, planReport, targetsOf, loadWorkflows, notReady, outcomesOf, phasesOf, readySteps, readWorkflowSnapshot, reopenPlan, resolveWorkflow, resumeStep, routeOutcome, runEnded, startRun, startStep as startRunStep, switchWorkflow, withoutSteps, workflowProblems, writeWorkflowSnapshot, DEFAULT_HANDOFFS, DEFAULT_WORKFLOW, WorkflowError } from './workflow.mjs'
 import { checkoutTaskMemory, finishTaskMemory, loadProjectConfig, loadTaskConfig, memoryMode, MemoryError, memoryRepo, syncMemory, usesRepoMemory } from './memory.mjs'
 import { runChecks, snapshotTree, tracksChanges, treeChanges } from './checks.mjs'
@@ -256,10 +256,6 @@ function stepSettings(state, config, step) {
 /** Where a worker's pi session files go: a folder of its own, so its transcript is found without asking herdr. */
 export const sessionDir = (taskDir, role) => join(taskDir, 'sessions', role)
 
-// Every built-in tool: what a role may do with them is the policy's call. Naming them also keeps the orchestrator's enki_* tools from a worker.
-// codemode runs scripts that call the others in parallel and filter their output; each call a script makes still passes the policy gate on its own.
-const WORKER_TOOLS = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write', 'codemode']
-
 /** The pi command line for a worker (after `pi`), as herdr starts it in a pane. */
 function workerArgs(state, config, role) {
   const { model, thinking } = stepSettings(state, config, role)
@@ -284,7 +280,7 @@ function workerArgs(state, config, role) {
     '--no-approve',
     // The folder's AGENTS.md and CLAUDE.md are for the user's own sessions: a worker's instructions are its role file and the task rules.
     '--no-context-files',
-    '--tools', [...WORKER_TOOLS, ...(browser ? ['mcp__playwright__*'] : [])].join(','),
+    ...toolFlags(teamOf(state)[role], { browser }),
   ]
   if (model) args.push('--model', model)
   if (thinking) args.push('--thinking', thinking)

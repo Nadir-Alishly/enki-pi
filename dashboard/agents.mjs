@@ -3,7 +3,7 @@
 // src/library.mjs and the agent checks, so the page can never save what the CLI would refuse.
 import { readFileSync } from 'node:fs'
 import { EFFORTS, ROLES } from '../src/config.mjs'
-import { AGENT_TYPES, agentWarnings, builtinRoles, loadRoles, setAgentModel } from '../src/agents.mjs'
+import { AGENT_TYPES, agentWarnings, builtinRoles, CORE_TOOLS, isToolList, loadRoles, setAgentPick, WORKER_TOOLS } from '../src/agents.mjs'
 import { agentBreakage, agentMeta, agentTemplate, agentUsage, checkAgent, copyAgent, deleteAgent, exportAgent, importText, inspectAgentImport, LibraryError, saveAgent } from '../src/library.mjs'
 import { capabilityWords } from '../src/workflow.mjs'
 import { modelCatalog } from './models.mjs'
@@ -35,6 +35,7 @@ export function readAgents(project) {
     models: modelCatalog().models.map(({ id, label }) => ({ id, label })),
     efforts: EFFORTS,
     types: AGENT_TYPES,
+    tools: { own: WORKER_TOOLS, core: CORE_TOOLS },
     skills: projectSkills(project),
     template: agentTemplate(),
     problems,
@@ -66,7 +67,12 @@ export function agentAction(project, body) {
       case 'model':
         if (!builtinRoles().has(body.id)) fail(400, 'Only enki’s own agents take a model this way')
         if (body.model !== null && !/^\w[\w.:/@-]*$/.test(body.model ?? '')) fail(400, 'Not a model name')
-        setAgentModel(body.id, body.model)
+        setAgentPick('models', body.id, body.model)
+        return {}
+      case 'tools':
+        if (!builtinRoles().has(body.id)) fail(400, 'Only enki’s own agents take tools this way')
+        if (body.tools !== null && !isToolList(body.tools)) fail(400, 'Not a list of tool names')
+        setAgentPick('tools', body.id, body.tools)
         return {}
       case 'delete':
         return { text: deleteAgent(project.root, body.id) }

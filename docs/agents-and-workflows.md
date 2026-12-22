@@ -17,7 +17,8 @@ An **agent** is what a workflow step runs. A **workflow** wires agents together 
     { "id": "clear", "description": "The docs say what the change does" },
     { "id": "unclear", "description": "Something needs explaining: listed in the report" }
   ],
-  "model": "anthropic/claude-sonnet-5-5", "thinking": "high", "skills": ["design:ux-copy"]
+  "model": "anthropic/claude-sonnet-5-5", "thinking": "high", "skills": ["design:ux-copy"],
+  "tools": ["read", "bash", "write", "grep", "codemode", "mcp__figma__*"]
 }
 ```
 
@@ -26,12 +27,13 @@ An **agent** is what a workflow step runs. A **workflow** wires agents together 
 - **`browser` and `server`:** a browser, and `enki server`.
 - **`specs`:** it writes the spec (enki's spec writer), and nothing else.
 - **`plans`:** it writes the plan (enki's planner), and nothing else.
+- **`tools`:** the pi tools it may use, by name; `mcp__figma__*` is a whole MCP server. Any other tool doesn't exist for it. `read`, `bash` and `write` are always on: an agent reads its brief, writes its report and tells enki its outcome with them. Left out, an agent has pi's own tools and every MCP server in your `~/.pi/agent/mcp.json`, or, with a browser, only its browser. Most MCP tools are reached through `codemode`, so keep it on for an agent that has any.
 - **`outcomes`:** its own. The agent reports one with `enki report <outcome>` before it replies. Enki adds `error`, for an agent that finished without reporting, and `timeout`.
 - **`type`:** `scout`, `spec`, `planner`, `coder`, `tester`, `qa` or `reviewer`. It sets the agent's colour and pattern, such as the spec writer's cross-stripes, and the project's token chart counts by it. An agent without one gets a type from what it does.
 
 Enki warns, without refusing, about risky combinations: a browser without the dev server, a blind agent that writes code.
 
-**Agents live in your library** (`~/.enki-pi/library/agents/`), for every project, next to enki's own, which are read-only apart from the model they run on. An agent with no model runs on the one you are chatting with. A project never has its own: it gives an agent another model, effort or skills on its workflow's steps. Nothing in the library can take an enki agent's id.
+**Agents live in your library** (`~/.enki-pi/library/agents/`), for every project, next to enki's own, which are read-only apart from the model they run on and their tools (kept in `~/.enki-pi/models.json` and `~/.enki-pi/tools.json`). An agent with no model runs on the one you are chatting with. A project never has its own: it gives an agent another model, effort or skills on its workflow's steps. Nothing in the library can take an enki agent's id.
 
 ## Workflows
 

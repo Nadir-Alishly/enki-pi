@@ -11,6 +11,7 @@ import { fingerprint, liveAgents, projectDetail, projectList, projectMap, projec
 import { agentAction, exportAgentBundle, readAgents } from './agents.mjs'
 import { exportBundle, libraryAction, readLibrary } from './library.mjs'
 import { configHashes, projectSkills, readSettings, saveSettings, SettingsError } from './settings.mjs'
+import { toolCatalog } from './tools.mjs'
 import { TokenCache } from './tokens.mjs'
 import { dashboardPort } from '../src/dashboard.mjs'
 
@@ -41,6 +42,9 @@ const STATIC = {
   '/map.js': ['map.js', 'text/javascript; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
 }
+
+// Read once: after an update, a server still running keeps the page that matches its own API until it is replaced.
+for (const entry of Object.values(STATIC)) entry[0] = readFileSync(join(dashboardDir, 'public', entry[0]))
 
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`])
 const allowedOrigins = new Set([...allowedHosts].map(host => `http://${host}`))
@@ -110,8 +114,7 @@ const server = createServer(async (request, response) => {
 
   try {
     if (STATIC[url.pathname]) {
-      const [file, type] = STATIC[url.pathname]
-      return send(response, 200, readFileSync(join(dashboardDir, 'public', file)), type)
+      return send(response, 200, ...STATIC[url.pathname])
     }
     if (url.pathname === '/favicon.ico') {
       response.writeHead(204, { 'cache-control': 'max-age=86400' })
@@ -127,6 +130,7 @@ const server = createServer(async (request, response) => {
       request.on('close', () => clients.delete(response))
       return
     }
+    if (url.pathname === '/api/tools') return send(response, 200, await toolCatalog())
     if (url.pathname === '/api/session') return send(response, 200, { editToken })
     const projectMatch = /^\/api\/projects\/([\w-]+)$/.exec(url.pathname)
     const taskMatch = /^\/api\/projects\/([\w-]+)\/tasks\/([\w.-]+)$/.exec(url.pathname)

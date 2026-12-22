@@ -1,6 +1,7 @@
 // The Agents page and an agent's editor, as designed in the Enki canvas. Agents live in the user's
-// library, for every project; enki's own open read-only, to be duplicated. The editor shows what
-// enki enforces in plain words, marks every field that needs fixing, refuses an outcome change that
+// library, for every project; enki's own open read-only apart from their model and tools, to be
+// duplicated. The editor lists every tool pi has as a table of switches with the agent's limits,
+// marks every field that needs fixing, refuses an outcome change that
 // would break a workflow, and starts new agents from a template. Saves go through the same guarded
 // path as settings, and the server checks them with the same rules as the CLI.
 
@@ -22,6 +23,19 @@ const FLAGS = [
   ['specs', 'Writes the spec', 'Writes the spec the user approves first: what to build. A step with this leads into Spec approval, and writes nothing else.'],
   ['plans', 'Plans', 'Writes the plan the user approves after the spec. A step with this leads into Approval, and writes nothing else.'],
 ]
+// The flags that give it something to use sit with the tools; the rest limit it.
+const TOOL_FLAGS = ['browser', 'server']
+const TOOL_WORDS = {
+  read: 'Reads files and images.',
+  bash: 'Runs shell commands. Enki blocks the risky ones, such as pushes, installs and kills.',
+  write: 'Creates and replaces files, within the limits below.',
+  edit: 'Changes parts of a file, within the limits below.',
+  grep: 'Searches inside files.',
+  find: 'Finds files by name.',
+  ls: 'Lists folders.',
+  codemode: 'Runs a script that calls its other tools. Most MCP tools are reached through it.',
+  tool_search: 'Finds MCP tools and loads them to call directly, without a script.',
+}
 const EFFORT_WORDS = { off: 'no thinking', minimal: 'minimal thinking', low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' }
 const RULE = { none: 'writes nothing but its report', tests: 'writes test files only', code: 'writes code, never tests', all: 'writes code and tests', map: 'writes the codebase map, nothing else' }
 // The DOM's own replaceChildren prints false as text; h() skips it, and so does this.
@@ -61,7 +75,6 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
     plus: () => svg(14, [['path', { d: 'M6 1.5v9M1.5 6h9' }]], { width: 1.6, box: 12 }),
     up: () => svg(14, [['path', { d: 'M8 13V3M4 7l4-4 4 4' }]], { width: 1.6 }),
     down: () => svg(14, [['path', { d: 'M8 3v10M4 9l4 4 4-4' }]], { width: 1.6 }),
-    tick: () => svg(12, [['path', { d: 'M3 8.5l3.2 3L13 4.5' }]], { stroke: 'var(--black-950)', width: 2.5 }),
   }
 
   /** An agent's square, in its color and pattern. */
@@ -194,7 +207,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
             ? errMessage(['Can’t import: ', pending.problems.join(' · ')])
             : [
                 h('p', { class: 'aform__help' }, 'Importing gives this agent its permissions. Check them before you confirm:'),
-                h('ul', { class: 'importroles' }, pending.agents.map(agent => h('li', {}, h('strong', {}, agent.name), h('span', { class: 'mono muted' }, ` ${agent.id}`), `: ${ruleOf(agent.capabilities)}`))),
+                h('ul', { class: 'importroles' }, pending.agents.map(agent => h('li', {}, h('strong', {}, agent.name), h('span', { class: 'mono muted' }, ` ${agent.id}`), `: ${ruleOf(agent.capabilities)}. ${agent.uses}`))),
                 pending.warnings.map(warning => h('p', { class: 'aform__warn' }, warning)),
               ],
           h(
@@ -237,7 +250,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
           h('div', { class: 'libpage__title' }, h('div', { class: 'libpage__crumbs' }, `${s.name} / Library`), h('h1', {}, 'Agents')),
           h('a', { class: 'btn btn--primary btn--add', href: newAgentHref(s.project) }, icon.plus(), 'New agent'),
         ),
-        h('div', { class: 'libpage__note', role: 'note' }, 'An agent is what a workflow step runs: its instructions, what enki lets it change, and the outcomes it reports. Agents live in your library, for every project. Of enki’s own you can change only the model: duplicate one to change more. A project gives an agent another model, effort or skills on its workflow’s steps, in the studio.'),
+        h('div', { class: 'libpage__note', role: 'note' }, 'An agent is what a workflow step runs: its instructions, what enki lets it change, and the outcomes it reports. Agents live in your library, for every project. Of enki’s own you can change the model and the tools: duplicate one to change more. A project gives an agent another model, effort or skills on its workflow’s steps, in the studio.'),
         s.ui.msg && (s.ui.msg.kind === 'danger' ? errMessage(s.ui.msg.text, clear) : okMessage(s.ui.msg.text, clear)),
       ),
       h(
@@ -373,6 +386,26 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
     renderEditor(s, e)
   }
 
+  /** Enki's own agents have no Save: a change is stored as it's made, one after the other. */
+  function pick(s, e, body, set, note = 'msg') {
+    set(e.draft)
+    e.saved = JSON.stringify(e.draft)
+    renderEditor(s, e)
+    e.picking = (e.picking ?? Promise.resolve()).then(async () => {
+      const done = await act(s, body)
+      e.ui.serverErr = done.error ?? null
+      e.ui[note] = done.error ? null : 'Saved. Used from the next task.'
+      await load(s)
+      if (done.error) {
+        // What was stored is what shows.
+        const { model, tools } = s.data.agents.find(agent => agent.id === e.draft.agent.id) ?? {}
+        Object.assign(e.draft.agent, { model, tools })
+        e.saved = JSON.stringify(e.draft)
+      }
+      renderEditor(s, e)
+    })
+  }
+
   async function remove(s, e) {
     const done = await act(s, { action: 'delete', id: e.draft.agent.id })
     if (done.error) {
@@ -427,56 +460,131 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
     )
   }
 
-  function enforcement(s, e, errs) {
+  /** Every tool pi has besides its own, asked from pi once the editor needs it. */
+  async function loadCatalog(s) {
+    s.catalog = { ...s.catalog, loading: true }
+    try {
+      s.catalog = await getJson('/api/tools')
+    } catch (error) {
+      s.catalog = { own: [], groups: [], error: error.message }
+    }
+    // Only the table is drawn again: a field being typed in elsewhere keeps its text.
+    for (const e of s.editors.values()) {
+      if (!e.table) continue
+      const [old, focus] = [e.table, document.activeElement?.id]
+      old.replaceWith(toolTable(s, e, errorsOf(s, e)))
+      if (focus) document.getElementById(focus)?.focus()
+    }
+  }
+
+  // An agent that never chose has pi's own tools and, unless it has a browser, every MCP server: src/agents.mjs, toolsOf.
+  const toolsOf = (s, a) => a.tools ?? [...s.data.tools.own, ...(a.capabilities.browser ? [] : ['mcp__*'])]
+  const inGroup = (group, entry) => (group.prefix ? entry.startsWith(group.prefix) : group.tools.some(tool => tool.name === entry))
+
+  /** The table of what it may use, one switch a row, and what limits it. */
+  function toolTable(s, e, errs) {
     const a = e.draft.agent
     const caps = a.capabilities
     const ro = readOnly(e)
+    const list = toolsOf(s, a)
+    if (!s.catalog) loadCatalog(s)
+    const { own = [], groups = [], loading, error } = s.catalog
     const warnings = e.server.warnings.filter(warning => !/outcome has no description/.test(warning))
     const general = warnings.filter(warning => !FLAGS.some(([key]) => flagWarning([warning], key)))
-    return h(
+
+    const setTools = tools => {
+      const set = d => { if (tools) d.agent.tools = tools; else delete d.agent.tools }
+      if (ro) pick(s, e, { action: 'tools', id: a.id, tools }, set, 'toolMsg')
+      else change(s, e, set)
+    }
+    const isOn = name => list.some(entry => entry === name || (entry.endsWith('*') && name.startsWith(entry.slice(0, -1))))
+    // Choosing within one server ends "every server": each of the others is named, so it stays on.
+    const setGroup = (group, names) => {
+      const spelled = group.prefix && list.includes('mcp__*') ? [...list.filter(entry => entry !== 'mcp__*'), ...groups.filter(item => item.prefix).map(item => `${item.prefix}*`)] : list
+      setTools([...new Set([...spelled.filter(entry => !inGroup(group, entry)), ...names])])
+    }
+
+    const toggle = (id, label, on, disabled, onClick) =>
+      h('button', { id, class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label, disabled, onClick }, h('span', { class: 'switch__knob', 'aria-hidden': 'true' }))
+    const row = (name, desc, control, { mono = true, notes = [], line = false } = {}) =>
+      h('tr', {}, h('th', { scope: 'row', class: mono ? 'mono' : null }, name), h('td', line ? { class: 'tooltable__line', title: desc } : {}, desc, notes), h('td', { class: 'tooltable__on' }, control))
+    const head = (title, sub, control) => h('tr', { class: 'tooltable__group' }, h('th', { scope: 'rowgroup', colspan: 2 }, title, sub && h('span', {}, sub)), h('td', { class: 'tooltable__on' }, control))
+
+    const ownRow = name => {
+      const core = s.data.tools.core.includes(name)
+      const on = core || list.includes(name)
+      return row(name, TOOL_WORDS[name] ?? own.find(tool => tool.name === name)?.description, core ? h('span', { class: 'tooltable__always', title: 'Every agent reads its brief, writes its report and tells enki its outcome with these.' }, 'Always on') : toggle(`tl-${name}`, name, on, false, () => setTools(on ? list.filter(entry => entry !== name) : [...list, name])))
+    }
+    const flagRow = key => {
+      const [, label, desc] = FLAGS.find(([id]) => id === key)
+      const err = errs[key]
+      const warn = !err && flagWarning(warnings, key)
+      const flip = d => {
+        // Its own default for the other tools depends on the browser: what is on now stays on.
+        if (key === 'browser') d.agent.tools ??= list
+        d.agent.capabilities[key] = !d.agent.capabilities[key]
+      }
+      return row(label, desc, toggle(`tl-flag-${key}`, label, Boolean(caps[key]), ro, () => change(s, e, flip)), { mono: false, notes: [err && h('span', { class: 'aform__err' }, `Error: ${err}`), warn && h('span', { class: 'aform__warn' }, `Warning: ${warn}`)] })
+    }
+    const groupBody = group => {
+      // A server that isn't running lists nothing: what was chosen from it still shows, to be turned off.
+      const saved = group.prefix ? list.filter(entry => inGroup(group, entry) && !entry.endsWith('*') && !group.tools.some(tool => tool.name === entry)) : []
+      const tools = [...group.tools, ...saved.map(name => ({ name, description: loading ? '' : 'The server doesn’t list this tool now.' }))]
+      const names = tools.map(tool => tool.name)
+      const whole = group.prefix ? [`${group.prefix}*`] : names
+      const on = names.filter(isOn)
+      const all = group.tools.length ? on.length === names.length : whole.every(isOn)
+      const sub = `${group.kind === 'mcp' ? 'MCP server' : 'Extension'} · ${group.tools.length ? `${on.length} of ${names.length} on` : loading ? 'looking for its tools…' : 'not connected now, so its tools can’t be listed'}`
+      const flip = name => {
+        const next = names.filter(item => (item === name) !== isOn(item))
+        return next.length === names.length ? whole : next
+      }
+      return h(
+        'tbody',
+        {},
+        head(group.name, sub, toggle(`tl-all-${group.name}`, `All of ${group.name}`, all, false, () => setGroup(group, all ? [] : whole))),
+        tools.map(tool => row(group.prefix ? tool.name.slice(group.prefix.length) : tool.name, tool.description, toggle(`tl-${tool.name}`, tool.name, isOn(tool.name), false, () => setGroup(group, flip(tool.name))), { line: true })),
+      )
+    }
+    const known = entry => entry === 'mcp__*' || s.data.tools.own.includes(entry) || own.some(tool => tool.name === entry) || groups.some(group => inGroup(group, entry))
+    const missing = loading || error ? [] : list.filter(entry => !known(entry))
+
+    const writeSelect = h('select', { id: 'ad-write', class: 'ainput select', 'aria-label': 'What it may change', disabled: ro }, WRITE.map(([value, label]) => h('option', { value, selected: caps.write === value }, label)))
+    writeSelect.addEventListener('change', () => change(s, e, d => { d.agent.capabilities.write = writeSelect.value }))
+
+    e.table = h(
       'section',
-      { class: 'libsec', 'aria-labelledby': 'ad-enf-h' },
-      h('div', {}, h('h2', { id: 'ad-enf-h' }, 'What enki enforces'), h('p', { class: 'libsec__sub' }, 'Hooks hold the agent to these, whatever its instructions say.')),
+      { class: 'libsec', 'aria-labelledby': 'ad-tools-h' },
       h(
         'div',
-        { class: 'aform' },
-        h('span', { class: 'aform__label', id: 'ad-chg-l' }, 'What it may change'),
+        { class: 'libpage__head libpage__head--start' },
+        h('div', {}, h('h2', { id: 'ad-tools-h' }, 'Tools and limits'), h('p', { class: 'libsec__sub' }, 'Everything pi has on this computer. An agent never sees a tool that is off.')),
         h(
           'div',
-          { class: 'achoices', role: 'radiogroup', 'aria-labelledby': 'ad-chg-l' },
-          WRITE.map(([value, label, desc]) =>
-            h('button', { class: 'achoice', type: 'button', role: 'radio', 'aria-checked': String(caps.write === value), disabled: ro, onClick: () => change(s, e, d => { d.agent.capabilities.write = value }) }, h('span', { class: 'achoice__dot', 'aria-hidden': 'true' }, h('span', {})), h('span', { class: 'achoice__text' }, h('span', { class: 'achoice__label' }, label), h('span', { class: 'achoice__desc' }, desc))),
-          ),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'aform' },
-        h('span', { class: 'aform__label', id: 'ad-else-l' }, 'What else'),
-        h(
-          'div',
-          { class: 'achoices', role: 'group', 'aria-labelledby': 'ad-else-l' },
-          FLAGS.map(([key, label, desc]) => {
-            const err = errs[key]
-            const warn = !err && flagWarning(warnings, key)
-            return h(
-              'div',
-              { class: 'aform' },
-              h(
-                'button',
-                { class: `achoice${err ? ' achoice--err' : warn ? ' achoice--warn' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(Boolean(caps[key])), disabled: ro, onClick: () => change(s, e, d => { d.agent.capabilities[key] = !d.agent.capabilities[key] }) },
-                h('span', { class: 'achoice__box', 'aria-hidden': 'true' }, caps[key] && icon.tick()),
-                h('span', { class: 'achoice__text' }, h('span', { class: 'achoice__label' }, label), h('span', { class: 'achoice__desc' }, desc)),
-              ),
-              err && h('span', { class: 'aform__err' }, `Error: ${err}`),
-              warn && h('span', { class: 'aform__warn' }, `Warning: ${warn}`),
-            )
-          }),
+          { class: 'libpage__actions tooltable__actions' },
+          h('span', { role: 'status', class: 'libcard2__muted' }, e.ui.toolMsg),
+          a.tools && h('button', { class: 'btn btn--secondary', type: 'button', onClick: () => setTools(null) }, 'Reset tools'),
+          h('button', { id: 'tl-refresh', class: 'btn btn--secondary', type: 'button', disabled: loading, onClick: () => { loadCatalog(s); renderEditor(s, e) } }, loading ? 'Asking pi…' : 'Refresh'),
         ),
       ),
       general.length > 0 && h('div', { class: 'msgbar msgbar--warn', role: 'status' }, h('span', {}, h('strong', {}, 'Warning: '), general.join(' · '))),
-      h('div', { class: 'ashort' }, h('span', {}, 'In short:'), h('span', {}, `${a.name.trim() || 'This agent'} ${ruleOf(caps)}.`)),
+      error && errMessage(error),
+      h(
+        'div',
+        { class: 'table-scroll' },
+        h(
+          'table',
+          { class: 'rotable tooltable' },
+          h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Tool'), h('th', { scope: 'col' }, 'What it does'), h('th', { scope: 'col', class: 'tooltable__on' }, 'On'))),
+          h('tbody', {}, head('Built in'), [...s.data.tools.own, ...own.map(tool => tool.name)].map(ownRow), TOOL_FLAGS.map(flagRow)),
+          h('tbody', {}, head('Limits', ro ? 'Fixed for enki’s own agents: duplicate it to change them' : 'Enki holds the agent to these, whatever its instructions say'), row('May change', WRITE.find(([value]) => value === caps.write)?.[2], writeSelect, { mono: false }), FLAGS.map(([key]) => key).filter(key => !TOOL_FLAGS.includes(key)).map(flagRow)),
+          groups.map(groupBody),
+          missing.length > 0 && h('tbody', {}, head('Not found', 'It may use these, but pi doesn’t have them here'), missing.map(name => row(name, 'Its MCP server or extension isn’t installed, or was renamed.', toggle(`tl-${name}`, name, true, false, () => setTools(list.filter(entry => entry !== name)))))),
+        ),
+      ),
+      h('span', { class: 'aform__help' }, 'The limits cover pi’s own tools. A tool from an MCP server or an extension does whatever it was made to do, even for an agent that may change nothing.'),
     )
+    return e.table
   }
 
   function outcomes(s, e, errs) {
@@ -525,14 +633,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
       const set = d => { if (model.value) d.agent.model = model.value; else delete d.agent.model }
       if (!ro) return change(s, e, set)
       // Enki's own agents have no Save: their model, the one thing to change, is stored as it's picked.
-      const done = await act(s, { action: 'model', id: a.id, model: model.value || null })
-      e.ui.serverErr = done.error ?? null
-      e.ui.msg = done.error ? null : `Saved. ${a.name} uses it from the next task.`
-      if (!done.error) {
-        set(e.draft)
-        await load(s)
-      }
-      renderEditor(s, e)
+      pick(s, e, { action: 'model', id: a.id, model: model.value || null }, set)
     })
     const effort = h('select', { id: 'ad-effort', class: 'ainput select', disabled: ro }, h('option', { value: '' }, 'High (default)'), s.data.efforts.map(item => h('option', { value: item, selected: item === a.effort }, (EFFORT_WORDS[item] ?? item).replace(/^./, c => c.toUpperCase()))))
     effort.addEventListener('change', () => change(s, e, d => { if (effort.value) d.agent.effort = effort.value; else delete d.agent.effort }))
@@ -704,7 +805,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
             h('span', {}, h('strong', {}, `Remove ${a.name}?`), ' ', e.usedBy.length ? `Workflows use it (${e.usedBy.map(item => item.name).join(', ')}): take it out of them first.` : 'No workflow uses it. This can’t be undone.'),
             h('span', {}, h('button', { class: 'btn btn--secondary', type: 'button', onClick: () => { e.ui.confirmRemove = false; renderEditor(s, e) } }, 'Keep it'), h('button', { class: 'btn btn--fill-danger', type: 'button', disabled: e.usedBy.length > 0, onClick: () => remove(s, e) }, 'Remove agent')),
           ),
-        ro && h('div', { class: 'ronote', role: 'note' }, h('span', {}, h('strong', {}, 'Enki’s own agent.'), ' Only its model can be changed. Duplicate it to change anything else.'), h('button', { class: 'btn btn--primary', type: 'button', onClick: () => askDuplicate(s, a, true, () => renderEditor(s, e)) }, 'Duplicate and edit')),
+        ro && h('div', { class: 'ronote', role: 'note' }, h('span', {}, h('strong', {}, 'Enki’s own agent.'), ' Only its model and tools can be changed. Duplicate it to change anything else.'), h('button', { class: 'btn btn--primary', type: 'button', onClick: () => askDuplicate(s, a, true, () => renderEditor(s, e)) }, 'Duplicate and edit')),
         dupBar(s, { ...a, id: savedId }, () => renderEditor(s, e), true),
         e.ui.msg && h('div', { class: 'msgbar msgbar--info', role: 'status' }, h('span', {}, e.ui.msg)),
         e.ui.savedAt && !dirty(e) && h('div', { class: 'msgbar msgbar--ok', role: 'status' }, icon.check(), h('span', {}, h('strong', {}, 'Saved'), ` at ${e.ui.savedAt}. Steps that run this agent use it from the next task.`)),
@@ -713,7 +814,7 @@ export function createAgents({ h, svg, getJson, postJson, learnRoles, agentsHref
         !ro && e.ui.showErr && n > 0 && errMessage(`${n} ${n === 1 ? 'thing needs' : 'things need'} fixing before you can save. Each one is marked below.`),
       ),
       identity(s, e, errs),
-      enforcement(s, e, errs),
+      toolTable(s, e, errs),
       outcomes(s, e, errs),
       defaults(s, e, errs),
       instructions(s, e, errs),
