@@ -19,7 +19,7 @@ function readModels() {
     .flatMap(line => {
       const [provider, model, context, , thinking] = line.trim().split(/\s+/)
       if (!provider || !model) return []
-      return [{ id: `${provider}/${model}`, label: model, description: provider, latest: true, window: size(context), efforts: thinking === 'yes' ? EFFORTS : ['off'], defaultEffort: null }]
+      return [{ id: `${provider}/${model}`, label: `${model} (${provider})`, description: provider, latest: true, window: size(context), efforts: thinking === 'yes' ? EFFORTS : ['off'], defaultEffort: null }]
     })
 }
 
