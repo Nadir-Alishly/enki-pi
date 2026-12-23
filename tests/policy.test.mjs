@@ -23,11 +23,6 @@ const ctx = (role, extra = {}) => ({ role, root, cwd: web, config, state, ...ext
 const denied = (role, tool, input, extra) => decide(ctx(role, extra), tool, input)
 
 const writeCases = [
-  ['orchestrator', 'web/src/a.js', 'deny'],
-  ['orchestrator', '.enki-pi/notes/web.md', 'allow'],
-  ['orchestrator', '.enki-pi/tasks/2026-11-04-demo/plan.md', 'allow'],
-  ['orchestrator', '.enki-pi/tasks/2026-11-04-demo/state.json', 'deny'],
-  ['orchestrator', '.enki-pi/tasks/2026-11-04-demo/approved-plan.md', 'deny'],
   ['coder', 'web/src/a.js', 'allow'],
   ['coder', 'web/tests/a.test.js', 'deny'],
   ['coder', 'web/src/a.test.js', 'deny'],
@@ -92,7 +87,6 @@ test('a project inside the scratch tree keeps its write rules, and scratch files
     for (const role of ['tester', 'scout', 'reviewer']) {
       assert.equal(typeof decide({ ...local, role }, 'Write', { file_path: join(repo, 'src/a.js') }), 'string', role)
     }
-    assert.equal(typeof decide({ ...local, role: 'orchestrator' }, 'Edit', { file_path: join(repo, 'src/a.js') }), 'string')
     assert.equal(typeof decide({ ...local, role: 'coder' }, 'Write', { file_path: join(inner, '.enki-pi/notes/x.md') }), 'string')
     assert.equal(decide({ ...local, role: 'scout' }, 'Write', { file_path: join(scratch, 'other-session/scratchpad/x.txt') }), null)
   } finally {
@@ -103,7 +97,7 @@ test('a project inside the scratch tree keeps its write rules, and scratch files
 const secretPaths = ['.env', '.env.local', 'config/.env.production', 'certs/server.pem', 'id_ed25519', '.npmrc']
 for (const path of secretPaths) {
   test(`secret ${path} is denied for reading and writing, for every role`, () => {
-    for (const role of ['orchestrator', 'scout', 'coder', 'tester', 'reviewer']) {
+    for (const role of ['scout', 'coder', 'tester', 'reviewer']) {
       assert.match(denied(role, 'Read', { file_path: join(web, path) }), /Secrets/)
       assert.match(denied(role, 'Edit', { file_path: join(web, path) }), /Secrets/)
     }
@@ -289,7 +283,6 @@ test('Bash writes follow the same path rules as Write', () => {
   assert.match(denied('reviewer', 'Bash', { command: 'sed -i s/a/b/ src/a.js' }), /read-only/)
   assert.match(denied('tester', 'Bash', { command: 'echo x | tee src/a.js' }), /test files/)
   assert.match(denied('coder', 'Bash', { command: `echo x >> ${join(root, '.enki-pi/notes/web.md')}` }), /orchestrator/)
-  assert.match(denied('orchestrator', 'Bash', { command: 'echo x > src/a.js' }), /Delegate/)
   assert.equal(denied('tester', 'Bash', { command: `echo ok > ${join(taskDir, 'tester-r1.md')}` }), null)
 })
 
@@ -349,7 +342,7 @@ test('each project blocks its own server commands, in any language', () => {
   for (const [devServer, commands] of cases) {
     for (const command of commands) {
       assert.match(denied('coder', 'Bash', { command }, withServer(devServer)) ?? '', /enki server/, command)
-      assert.match(denied('orchestrator', 'Bash', { command: `bash -c "${command}"` }, withServer(devServer)) ?? '', /enki server/, command)
+      assert.match(denied('coder', 'Bash', { command: `bash -c "${command}"` }, withServer(devServer)) ?? '', /enki server/, command)
     }
   }
 })
@@ -362,7 +355,7 @@ test('a project server command blocks only itself', () => {
   // A server run by an interpreter doesn't block the interpreter.
   const python = { config: { repos: [{ devServer: { start: 'python3 -m http.server {port} --bind 127.0.0.1' } }] } }
   for (const command of ['python3 -c "print(1)"', 'python3 tools/check.py', 'python3 -m json.tool data.json']) {
-    assert.equal(denied('orchestrator', 'Bash', { command }, python), null, command)
+    assert.equal(denied('coder', 'Bash', { command }, python), null, command)
   }
 })
 

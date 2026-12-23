@@ -39,7 +39,7 @@ test('a secret never reaches the activity log, the events, or a file', () => {
   project.enki(['secret', 'set', 'qa-password', VALUE])
   project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: `curl -d "password=${VALUE}" http://localhost:4400/api/auth/signin` } })
   const brief = join(project.taskDir('demo'), 'briefs', 'qa-1.md')
-  const write = project.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: brief, content: `Sign in with ${VALUE}` } })
+  const write = project.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: brief, content: `Sign in with ${VALUE}` } }, project.asWorker('qa'))
   assert.equal(decision(write), 'deny')
   assert.match(write.json.hookSpecificOutput.permissionDecisionReason, /secret qa-password.*enki secret get qa-password/)
   const edit = project.hook('pre-tool-use', { tool_name: 'Edit', tool_input: { file_path: brief, old_string: 'x', new_string: VALUE } }, project.asWorker('qa'))

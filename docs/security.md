@@ -7,7 +7,7 @@ What enki does on your computer, what it enforces, and where the limits are.
 Enki has no telemetry and no server of its own. Everything below happens on your computer, in projects with `.enki-pi/config.json`.
 
 - **The dashboard window.** `enki dashboard --open` opens the page, and on KDE also loads a one-off KWin script over D-Bus to raise the dashboard's window, and removes it again.
-- **The extension.** On every tool call in an enki project, the extension's `tool_call` handler checks the call against the task policy and appends the tool's name and target to the task's `activity.jsonl`. At session start it gives the orchestrator its role, records its session on the task, and makes sure enkid is running. Outside enki projects it does nothing.
+- **The extension.** On every tool call an agent makes, the extension's `tool_call` handler checks the call against the task policy. It appends the tool's name and target to the task's `activity.jsonl`, for the orchestrator's calls too, which it never blocks. At session start it gives the orchestrator its role, records its session on the task, and makes sure enkid is running. Outside enki projects it does nothing.
 - **Agents.** `enki team start` asks enkid to start one `pi --mode rpc` process per step, with the Enki extension loaded, only the tools its agent has switched on (never the orchestrator's `enki_*` tools), and no skills of its own. An agent nobody changed has pi's built-in tools, `codemode` and every MCP server in your `~/.pi/agent/mcp.json`; one with a browser has no server but its browser. A project's own `.pi/mcp.json` is never loaded. `codemode` lets an agent run a script that calls its other tools, in parallel or with the output filtered; every call a script makes passes the same `tool_call` check as a direct one. Enki never changes your pi settings. enkid is a local process listening on a socket in `~/.enki-pi/`, which only your user can open.
 - **Git.** Each task gets a worktree and a branch in your repo. Enki copies the gitignored files listed in `worktree.copy`, such as `.env` files, into the worktree, and commits to the task's branch when the task finishes. It never pushes.
 - **Your commands.** `enki verify` runs your configured test commands. Team start runs your dev server, install and database copy commands when the config and plan ask for them.
@@ -16,34 +16,36 @@ Enki has no telemetry and no server of its own. Everything below happens on your
 
 ## What is enforced
 
+These rules hold the task's agents. **Your own session, the orchestrator, has none:** it does what you ask, with the same access as any pi session, including your secrets, processes and git. It is told your project's rules (`policy` in the config) and to be careful, but nothing blocks it. Its instructions, not a hook, keep it to a task's workflow.
+
 | Rule | Enforced by |
 |---|---|
 | Only read-only steps run before approval, and what the user approves is the spec writer's spec and the planner's plan | `enki` refuses steps out of turn, a workflow with a writing step before Approval is refused, `enki_present` shows the waiting spec or plan from the task's files (the model passes no text), and records approval only when you choose to approve |
 | Steps run in the workflow's order | `enki ask` and `enki verify` refuse a step the workflow hasn't made ready |
-| Agents can't claim approval | `enki phase approved` is refused, and task state files can't be edited with file tools |
-| The orchestrator can't edit project files | `tool_call` handler |
+| Agents can't claim approval | `enki phase approved` is refused, and agents can't edit task state files with file tools |
 | Write ownership per agent | `tool_call` handler, on file tools and on visible Bash writes, from each step's agent capabilities |
 | Secrets can't be read or written | `tool_call` handler |
 | The map holds together, and only its own task's copy changes | The mapper's `map` write level allows only the task's `map/`. `enki memory check` stops a task at its notes step on a broken link or an unlisted file |
 | Blind steps can't see the work | On each tool call, the hook compares the tree with a snapshot taken before coding, and blocks those files, `git diff`, recursive search, the plan, and the reports of steps that see the work |
-| Work is checked before the end | A workflow where code could reach the end without `verify` or a read-only check is refused. A task can't reach notes or report until its workflow ends. `enki phase done --abandon` is the only way out, and it's recorded |
+| Work is checked before the end | A workflow where code could reach the end without `verify` or a read-only check is refused. A task can't reach notes or report until its workflow ends. The ways out are the user's: `enki phase done --by user` finishes it as it is, `--abandon` drops it, and both are recorded |
 | Test results mean something | `enki verify` refuses while any step that writes is working |
 | An agent's outcome is its own | Only the worker reports it, from its agent's list. Only the user can choose one for it (`enki outcome --by user`) |
 | No commits, pushes, destructive git, kills, `sudo`, publishing, package installs, server control | `tool_call` handler, including through `bash -c`, `eval`, `xargs`, `find -exec`, substitutions and env wrappers |
 | Loops stop at their limit | Past an edge's `max`, the step goes to the orchestrator, and only the user can take it further. A step handed off too often stops the task |
-| Each task stays in its own worktree | The hook lets workers write only their task's worktree. The main tree, other tasks' worktrees and, for the orchestrator, all worktrees are refused |
+| Each task stays in its own worktree | The hook lets workers write only their task's worktree. The main tree and other tasks' worktrees are refused |
 | Secrets stay out of commits | Enki removes everything it copied or linked before it commits |
-| Test accounts stay out of files and logs | `enki secret set <name> <value>` stores one outside the repo, readable only by you. Agents read it with `enki secret get <name>`. QA's Playwright browser types it when QA types the secret's name, so QA never sees the value: enki gives Playwright the project's secrets in a file only you can read, `~/.enki-pi/secrets/<project>.browser.env`. Enki replaces its value with `[secret:<name>]` in the events and activity log, and the `tool_call` handler refuses a file write that contains it |
+| Test accounts stay out of files and logs | `enki secret set <name> <value>` stores one outside the repo, readable only by you. Agents read it with `enki secret get <name>`. QA's Playwright browser types it when QA types the secret's name, so QA never sees the value: enki gives Playwright the project's secrets in a file only you can read, `~/.enki-pi/secrets/<project>.browser.env`. Enki replaces its value with `[secret:<name>]` in the events and activity log, and the `tool_call` handler refuses an agent's file write that contains it |
 | Workers never wait on a dialog | An RPC worker's dialog requests are cancelled, so it can't hang on one; its questions come back in its reply |
 | Workers really run the policy | `enki` waits for each worker's extension to report live, and fails if it doesn't |
 | Agents don't run servers | `tool_call` handler, with `enki` as the only route |
 
-If the policy check itself fails inside an enki session, the call is refused.
+If the policy check itself fails for an agent, the call is refused.
 
 ## What is not enforced
 
 Be clear about the limits. Enki is a set of guardrails for a cooperative agent, not a sandbox.
 
+- **The orchestrator is unrestricted.** It could edit a task's state file or its code. Approval still needs your click in `enki_present`, but nothing stops a session that goes around it.
 - **MCP and extension tools aren't judged.** Enki decides whether an agent has one, not what it does with it: a server that writes files can write them for an agent that may change nothing, and one that reads files can show a blind agent the work. Switch on only what the agent needs.
 - **Bash inspection is pattern matching.** A script file, `python -c`, a build tool or an unusual shell form can do what the patterns can't see. pi has no permission prompts to fall back on. For a hard boundary, use the [sandbox](configuration.md#sandbox).
 - **Rules that are only instructions:** the fix-brief style, browser etiquette such as reusing the empty tab, data handling in tests, and "local network only".

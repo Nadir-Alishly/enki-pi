@@ -1,4 +1,4 @@
-// Decides whether a tool call is allowed. Pure apart from reading the default policy once,
+// Decides whether a worker's tool call is allowed. Pure apart from reading the default policy once,
 // so the whole rule set can be tested as a table. `null` means no objection: the normal
 // permission flow still applies, because a hook's silence never approves anything.
 import { readFileSync, realpathSync } from 'node:fs'
@@ -27,7 +27,6 @@ function hiddenSteps(state) {
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const READ_TOOLS = new Set(['Read', 'NotebookRead'])
-const STATE_FILES = new Set(['state.json', 'events.jsonl', 'spec.md', 'approved-plan.md', 'rules.md'])
 /** The task-folder files a step may write: its own, and for a step that writes tests, the test notes. */
 function reportPrefixes(ctx) {
   const write = stepCapabilities(ctx.state, ctx.role)?.write
@@ -95,36 +94,6 @@ function repoFor(ctx, path) {
   return ctx.state?.repos.find(repo => isInside(path, repo.workdir)) ?? null
 }
 
-const MEMORY_FILES = new Set(['notes.md', 'repo.json', 'playbook.md'])
-
-/** The memory checkout of a repo in the bound task, if `path` is one of its files, in its map, or a note still to fold into it. */
-const taskMemoryFile = (ctx, path) =>
-  (ctx.state?.repos ?? []).find(repo => repo.memoryDir && ((dirname(path) === repo.memoryDir && MEMORY_FILES.has(basename(path))) || ['map', 'unmapped'].some(name => isInside(path, join(repo.memoryDir, name)))))
-
-/** Is `path` in the main tree's memory of one of the task's repos: a memory file, or its map? */
-const mainMemoryFile = (ctx, path) =>
-  (ctx.state?.repos ?? []).some(repo => repo.main && ((MEMORY_FILES.has(basename(path)) && dirname(path) === join(repo.main, '.enki-pi')) || isInside(path, join(repo.main, '.enki-pi', 'map'))))
-
-function orchestratorWrite(ctx, path) {
-  const enkiDir = join(ctx.root, '.enki-pi')
-  const home = homedir()
-  // Its own task's memory, on the task's branch: the one place in a worktree it may write.
-  if (taskMemoryFile(ctx, path)) return null
-  if (isInside(path, join(enkiDir, 'memory'))) return 'Private memory is written only by enki. Edit your task\'s memory checkout instead (enki status shows it).'
-  // During a task, the main tree's memory is the base branch's: changes go on the task's branch.
-  const mainMemory = ctx.state?.worktrees?.length > 0 && mainMemoryFile(ctx, path)
-  if (mainMemory) return 'That is the main tree\'s memory. During a task, write the task\'s copy instead (enki status shows it), so it reaches the base branch only through the merge.'
-  if (isInside(path, join(enkiDir, 'worktrees'))) return 'The orchestrator never edits project files. Delegate this to the coder.'
-  if (isInside(path, enkiDir)) {
-    if (STATE_FILES.has(basename(path)) && isInside(path, join(enkiDir, 'tasks'))) {
-      return `${basename(path)} is written by enki, not edited by hand.`
-    }
-    return null
-  }
-  if (isScratch(ctx, path)) return null
-  return 'The orchestrator never edits project files. Delegate this to the coder.'
-}
-
 function workerWrite(ctx, path) {
   const { role, state } = ctx
   if (!state) return 'This worker has no task state, so writes are refused.'
@@ -175,7 +144,7 @@ function checkWrite(ctx, rawPath, options) {
   if (matchesGlobs(relative(ctx.root, path).split(sep).join('/'), ctx.config?.policy?.protected ?? [])) {
     return `This project protects ${relative(ctx.root, path)}.`
   }
-  return ctx.role === 'orchestrator' ? orchestratorWrite(ctx, path) : workerWrite(ctx, path)
+  return workerWrite(ctx, path)
 }
 
 const isBlind = ctx => Boolean(ctx.state) && isBlindStep(ctx.state, ctx.role)

@@ -1,11 +1,11 @@
 ---
 name: enki-task
-description: Starts an enki task. Use for any request to change code, tests, config or docs in an enki project, however small. Covers recording the request, the steps before the plan, relaying the spec writer's and the planner's questions, and presenting the spec and then the plan for approval.
+description: Starts an enki task, a change made by a team of agents through a workflow. Use when the user wants something run as a task, or names a workflow; not for work they ask you to do yourself. Covers recording the request, the steps before the plan, relaying the spec writer's and the planner's questions, and presenting the spec and then the plan for approval.
 ---
 
 # Enki task intake
 
-Every task starts here. You carry messages: the user's words to the team, the spec writer's and the planner's questions, spec and plan to the user, and their answers back. You never write the spec or the plan, design the change, or answer for the user. The user approves twice: first the spec (what is built), then the plan (how). Nothing changes in the code until both are approved.
+Every task starts here. In a task you carry messages: the user's words to the team, the spec writer's and the planner's questions, spec and plan to the user, and their answers back. You don't write the spec or the plan, design the change, or answer for the user. The user approves twice: first the spec (what is built), then the plan (how). Nothing changes in the code until both are approved.
 
 ## 1. Start the task
 

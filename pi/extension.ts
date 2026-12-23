@@ -62,6 +62,7 @@ export default function (pi: ExtensionAPI) {
     if (prompt) event.systemPromptOptions.sections.enki = prompt
   })
 
+  // Workers are held to their agent's rules here. The orchestrator isn't: its calls are only logged.
   pi.on('tool_call', (event, ctx) => {
     let reason: string | null
     try {

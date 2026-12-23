@@ -12,15 +12,15 @@ const rootOf = cwd => {
 
 export const next = ({ cwd }) => task.next({ root: rootOf(cwd) })
 
-export async function phase({ cwd, phase: name, abandon }) {
-  const { phase: reached, notes } = await task.setPhase({ root: rootOf(cwd), phase: name, abandon })
+export async function phase({ cwd, phase: name, abandon, by }) {
+  const { phase: reached, notes } = await task.setPhase({ root: rootOf(cwd), phase: name, abandon, by })
   return [`Phase: ${reached}`, ...notes].join('\n')
 }
 
 /** Sends a step that is with the orchestrator back to work, or records an outcome the user decided. */
 export function handoff({ cwd, action, step, note, outcome, by }) {
   const root = rootOf(cwd)
-  if (action === 'resume') return task.resumeHandedOff({ root, step, note })
+  if (action === 'resume') return task.resumeHandedOff({ root, step, note, by })
   if (!outcome) throw new EnkiError('enki_handoff outcome needs "outcome".')
   return task.overrideOutcome({ root, step, outcome, by, note: note ?? null })
 }
@@ -38,15 +38,15 @@ export const TOOLS = [
   {
     name: 'enki_phase',
     label: 'Enki phase',
-    description: 'Move the task to a phase (baseline, coding, notes, reporting, done...). Same as `enki phase <name>`. abandon: only if the user drops the task.',
-    parameters: { type: 'object', properties: { phase: { type: 'string' }, abandon: { type: 'boolean' } }, required: ['phase'] },
+    description: 'Move the task to a phase (baseline, coding, notes, reporting, done...). Same as `enki phase <name>`. abandon: only if the user drops the task. by "user": the user wants to finish with steps still open.',
+    parameters: { type: 'object', properties: { phase: { type: 'string' }, abandon: { type: 'boolean' }, by: { type: 'string', enum: ['user'] } }, required: ['phase'] },
     run: phase,
   },
   {
     name: 'enki_handoff',
     label: 'Enki hand-off',
     description:
-      'Deal with a step that is with you. action "resume": send it back to work with a note for its next brief (`enki resume <step> --note`). action "outcome": record the outcome the user decided, with by "user" and only on their words (`enki outcome <step> <outcome> --by user`).',
+      'Move a step on. action "resume": send one that is with you back to work with a note for its next brief (`enki resume <step> --note`; by "user" when they want it to go on past its limit). action "outcome": record the outcome the user decided for any step that is not working right now, with by "user" and only on their words (`enki outcome <step> <outcome> --by user`).',
     parameters: {
       type: 'object',
       properties: {

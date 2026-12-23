@@ -49,7 +49,7 @@ An outcome the workflow doesn't wire anywhere comes to you, the orchestrator: QA
 3. Send it back to work: `enki resume <step> --note "<what you did>"`. The note goes into its next brief.
 4. If it needs a decision only the user can make, ask them. If they decide the outcome (for example "accept QA as passed"), run `enki outcome <step> <outcome> --by user`. It works for any step that isn't working right now, whether or not it came to you: also to accept a `bug` QA reported, or to skip a step that is waiting. Never pass `--by user` without their words.
 
-A loop that hit its limit can only go on through the user. A step handed to you more than its limit (2 by default) stops the task: tell the user what's open.
+A loop that hit its limit can only go on through the user. A step handed to you more than its limit (2 by default) waits for the user: tell them what's open. They can send it back (`enki resume <step> --by user --note "<their words>"`), decide its outcome, or finish the task as it is (`enki phase notes --by user`).
 
 If an agent finds the plan is wrong, pause and tell the user. With their words, send it back to the planner: `enki outcome approval change-plan --by user --note "<their words>"`. If what's wrong is what was asked for, not how, it goes to the spec writer instead: `enki outcome approval change-spec --by user --note "<their words>"`. Either stops the work on the old plan once nothing is running, and what comes back needs the user's approval through plan mode, as in **enki-task**.
 

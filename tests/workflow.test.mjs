@@ -398,6 +398,28 @@ test('the user can accept what QA found, before anyone has started on it', () =>
   assert.deepEqual([late.state('demo').run.steps.qa.status, late.state('demo').run.steps.qa.visits], ['idle', 1])
 })
 
+test('the user can finish a task as it is, with steps still open', () => {
+  const project = ready()
+  assert.match(project.enki(['phase', 'done']).err, /can't finish yet[\s\S]*enki phase done --by user/)
+  const done = project.enki(['phase', 'done', '--by', 'user'])
+  assert.equal(done.code, 0, done.err)
+  assert.equal(project.state('demo').phase, 'done')
+  assert.ok(project.events('demo').some(event => event.type === 'task.finished_early'))
+})
+
+test('the user can send a step back to work past its hand-off limit', () => {
+  const project = ready()
+  writers(project)
+  project.herdr.script(script => { script.report = { 'qa-demo': ['blocked', 'blocked', 'blocked', 'pass'] } })
+  for (let visit = 1; visit <= 3; visit++) {
+    project.enki(['ask', 'qa', project.brief()])
+    if (visit < 3) assert.equal(project.enki(['resume', 'qa', '--note', 'again']).code, 0)
+  }
+  assert.match(project.enki(['resume', 'qa', '--note', 'again']).err, /more than its limit[\s\S]*enki resume qa --by user/)
+  assert.equal(project.enki(['resume', 'qa', '--by', 'user', '--note', 'Try once more']).code, 0)
+  assert.equal(project.enki(['ask', 'qa', project.brief()]).code, 0)
+})
+
 test('a brief that names no plan steps is for all of the agent\'s', () => {
   const project = ready()
   assert.equal(project.enki(['ask', 'coder', project.brief(), '--no-auto-step']).code, 0)
@@ -536,7 +558,6 @@ test('nobody writes the approved spec by hand: enki saves what the user approved
   for (const role of ['tester', 'qa', 'coder', 'reviewer', 'scout', 'spec-writer', 'planner']) {
     assert.equal(write(project, role, join(project.taskDir('demo'), 'spec.md')), 'deny', role)
   }
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(project.taskDir('demo'), 'spec.md') } })), 'deny')
 })
 
 test('the Full team makes columns of two in the workflow’s order, and its seventh agent a whole column', () => {

@@ -967,7 +967,7 @@ function routingText(task, id, outcome, result) {
     const why = outcome === 'error' && !task.run.steps[id].reported ? `${id} finished without reporting an outcome (enki report), so enki counts it as an error` : `${id} reported "${outcome}"`
     lines.push(`Outcome: ${outcome}. ${why}, and the workflow hands it to you (${result.reason}).`)
     if (result.stop) {
-      lines.push(`${id} has been handed to you ${task.run.steps[id].handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide (enki outcome ${id} <outcome> --by user, or enki phase done --abandon).`)
+      lines.push(`${id} has been handed to you ${task.run.steps[id].handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide (enki resume ${id} --by user to send it back, enki outcome ${id} <outcome> --by user to move on, or enki phase done --by user to finish the task as it is).`)
     } else if (result.reason.startsWith('limit')) {
       lines.push(`Only the user can decide how to go on: ask them, then run enki outcome ${id} <outcome> --by user, or stop the task.`)
     } else if (result.reason.startsWith('the plan can\'t') || result.reason.startsWith('the spec can\'t')) {
@@ -1433,14 +1433,14 @@ export function reportOutcome({ outcome, env = process.env }) {
 }
 
 /** A handed-off step goes back to work, with the orchestrator's note. The orchestrator may do this alone. */
-export function resumeHandedOff({ root, slug, step, note }) {
+export function resumeHandedOff({ root, slug, step, note, by = null }) {
   const task = requireTask(root, slug)
   if (!task.run) throw new EnkiError('This task has no workflow run.')
   const workflow = readWorkflowSnapshot(task.taskDir)
   const node = workflow.nodes.find(item => item.id === step)
   const own = task.run.steps[step]
-  if (own && own.handoffs > (node?.handoffs ?? DEFAULT_HANDOFFS)) {
-    throw new EnkiError(`${step} has been handed to you ${own.handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide.`)
+  if (by !== 'user' && own && own.handoffs > (node?.handoffs ?? DEFAULT_HANDOFFS)) {
+    throw new EnkiError(`${step} has been handed to you ${own.handoffs} times, more than its limit. Tell the user what's open. If they want it to go on: enki resume ${step} --by user --note "<their words>"`)
   }
   let problem = null
   const next = updateState(task.taskDir, current => {
@@ -1783,7 +1783,7 @@ export async function resume({ root, slug }) {
   return [await status({ root, slug }), ...(revived.length ? [`Started again: ${revived.join(', ')}`] : []), `Plan: ${join(task.taskDir, task.approved ? 'approved-plan.md' : 'plan.md')}`].join('\n')
 }
 
-export async function setPhase({ root, slug, phase, abandon = false }) {
+export async function setPhase({ root, slug, phase, abandon = false, by = null }) {
   if (!PHASES.includes(phase)) throw new EnkiError(`Unknown phase. Use one of: ${PHASES.join(', ')}`, EXIT.usage)
   if (phase === 'approved') throw new EnkiError('Only the user can approve a plan, through enki_present.')
   const task = requireTask(root, slug)
@@ -1804,7 +1804,8 @@ export async function setPhase({ root, slug, phase, abandon = false }) {
   if (abandon && phase !== 'done') throw new EnkiError('--abandon only works with: enki phase done --abandon', EXIT.usage)
   if (!abandon && PHASES.indexOf(phase) >= PHASES.indexOf('notes')) {
     const missing = missingChecks(task)
-    if (missing.length > 0) throw new EnkiError(`This task can't finish yet. Still needed: ${missing.join('; ')}.`)
+    if (missing.length > 0 && by !== 'user') throw new EnkiError(`This task can't finish yet. Still needed: ${missing.join('; ')}. If the user wants it finished as it is: enki phase ${phase} --by user`)
+    if (missing.length > 0) recordEvent(task.taskDir, 'task.finished_early', { missing })
   }
   // Leaving the notes step: the maps it updated have to hold together.
   const warnings = !abandon && PHASES.indexOf(phase) > PHASES.indexOf('notes') ? mapCheck(task) : []

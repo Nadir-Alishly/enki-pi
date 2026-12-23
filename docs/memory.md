@@ -53,4 +53,4 @@ In private mode, `.enki-pi/` is hidden from the team through your clone's `.git/
 
 With several repos, each has its own memory, and each follows its own merges.
 
-During a task, only the orchestrator writes memory, and only its own task's copy. Workers can't write memory, apart from the mapper, which writes only the task's `map/`. `enki migrate` warns if your old shared notes may contain knowledge from task branches you haven't merged.
+During a task, only the orchestrator writes memory, and only its own task's copy. Agents can't write memory, apart from the mapper, which writes only the task's `map/`. `enki migrate` warns if your old shared notes may contain knowledge from task branches you haven't merged.

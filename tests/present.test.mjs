@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { gate } from '../src/gate.mjs'
 import { askQuestions, chooser, present } from '../src/present.mjs'
 import { handoff } from '../src/tools.mjs'
 import { makeProject } from './helpers/harness.mjs'
@@ -83,8 +82,6 @@ test('the wrong kind is refused, and so is a presentation when nothing waits', a
   const early = makeProject()
   early.enki(['task', 'new', 'demo'])
   const env = { ...early.env }
-  const reason = gate({ call: { tool: 'enki_present', input: { kind: 'spec' } }, cwd: early.root, env })
-  assert.match(reason, /Nothing is waiting for approval/)
   assert.match(await present({ root: early.root, kind: 'spec', env, ...user({ choice: 'Yes, approve' }) }), /Nothing is waiting for approval/)
 })
 

@@ -39,7 +39,7 @@ Task      enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|
           enki resume <slug> | enki status
 Team      enki team start | enki start <step>
 Work      enki next | enki ask <step> <brief-file> [--step <n>[,<n>…]] [--report <file>] [--timeout <ms>]
-          enki resume <step> [--note "..."] | enki outcome <step> <outcome> --by user [--note "..."]
+          enki resume <step> [--note "..."] [--by user] | enki outcome <step> <outcome> --by user [--note "..."]
           enki report <outcome> (workers)
           enki step <n> todo|active|done|failed
           enki verify [--baseline] [--known-failures]
@@ -48,7 +48,7 @@ Work      enki next | enki ask <step> <brief-file> [--step <n>[,<n>…]] [--repo
 Server    enki server start|stop|restart|status [--repo <name>]
 Secrets   enki secret set <name> [<value>] | get <name> | list | remove <name>
 Memory    enki migrate --memory repo|private | enki memory check | enki memory sync | enki memory merge <slug>
-Progress  enki phase <name> | enki phase done --abandon | enki rules
+Progress  enki phase <name> [--by user] | enki phase done --abandon | enki rules
 Workflows enki workflow list | show <id> | use <id> | copy <id> <new-id> [--to library|project]
           enki workflow export <id> [--out <file>] | validate <file> | import <file> --by user
 Agents    enki agent list | show <id> | copy <id> <new-id> | export <id> [--out <file>]
@@ -436,12 +436,12 @@ const commands = {
     const root = requireRoot()
     // A step of the bound task that's with the orchestrator goes back to work; anything else is a task to pick up.
     const bound = resolveTask(root, { slug: flags.task })
-    if (bound?.run?.steps[args[0]]?.status === 'handed-off') return console.log(task.resumeHandedOff({ root, slug: flags.task, step: args[0], note: flags.note }))
+    if (bound?.run?.steps[args[0]]?.status === 'handed-off') return console.log(task.resumeHandedOff({ root, slug: flags.task, step: args[0], note: flags.note, by: flags.by }))
     if (flags.note !== undefined) throw new EnkiError(`${args[0]} isn't a step that's with you, so there's nothing to resume with a note.`)
     console.log(await task.resume({ root, slug: args[0] }))
   },
   async phase(args, flags) {
-    const { phase, notes } = await task.setPhase({ root: requireRoot(), slug: flags.task, phase: args[0], abandon: flags.abandon })
+    const { phase, notes } = await task.setPhase({ root: requireRoot(), slug: flags.task, phase: args[0], abandon: flags.abandon, by: flags.by })
     console.log([`Phase: ${phase}`, ...notes].join('\n'))
   },
   async server(args, flags) {

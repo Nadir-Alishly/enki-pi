@@ -218,20 +218,6 @@ test('a root repo\'s memory files count as dirty, but enki\'s own files do not',
 
 // Who may write memory
 
-test('the orchestrator writes its own task\'s memory files, and nothing else in the worktree', () => {
-  const p = project({ memory: 'repo' })
-  start(p, 'one', 'w1:a')
-  start(p, 'two', 'w1:b')
-  const one = taskRepo(p, 'one')
-  const orchestrator = { HERDR_PANE_ID: 'w1:a' }
-  for (const file of ['notes.md', 'repo.json', 'playbook.md']) assert.equal(write(p, join(one.memoryDir, file), orchestrator), null, file)
-  assert.equal(write(p, join(one.memoryDir, 'other.md'), orchestrator), 'deny')
-  assert.equal(write(p, join(one.workdir, 'src/app.js'), orchestrator), 'deny')
-  assert.equal(write(p, join(taskRepo(p, 'two').memoryDir, 'notes.md'), orchestrator), 'deny', 'another task')
-  const main = p.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(p.repo('web'), '.enki-pi/notes.md') } }, orchestrator)
-  assert.equal(decision(main), 'deny', 'the main tree, during a task')
-})
-
 test('workers cannot write memory, in either mode', () => {
   for (const mode of ['repo', 'private']) {
     const p = project({ memory: mode })
@@ -246,9 +232,10 @@ test('workers cannot write memory, in either mode', () => {
   }
 })
 
-test('nobody edits the private memory repo directly', () => {
+test('no agent edits the private memory repo directly', () => {
   const p = project({ memory: 'private' })
-  assert.equal(write(p, join(p.root, '.enki-pi/memory/web/HEAD')), 'deny')
+  start(p, 'demo')
+  assert.equal(write(p, join(p.root, '.enki-pi/memory/web/HEAD'), p.asWorker('coder')), 'deny')
 })
 
 // Private mode
@@ -393,7 +380,6 @@ test('private mode: notes a branch changed, that the map has replaced, are kept 
   assert.doesNotMatch(readFileSync(note, 'utf8'), /Original fact/, 'only what the branch changed')
   assert.match(p.enki(['status'], pane).out, /unmapped\/demo\.md: notes to fold into the map/)
   assert.match(p.enki(['memory', 'check'], pane).out, /warning: web: unmapped\/demo\.md has notes the map lacks/)
-  assert.equal(write(p, note, pane), null, 'the orchestrator may empty it')
   writeFileSync(note, '')
   assert.doesNotMatch(p.enki(['status'], pane).out, /unmapped/)
   finish(p, 'next', pane)
@@ -506,15 +492,14 @@ test('a field in both config.json and repo.json is reported, and the repo wins',
   assert.match(result.out, /warning: repos\[0\]\.test is set in both/)
 })
 
-test('a broken repo.json in a task refuses work, but the orchestrator can still fix it', () => {
+test('a broken repo.json in a task refuses its agents\' work', () => {
   const p = project({ memory: 'repo' })
   const pane = start(p, 'demo')
   const repoJson = join(taskRepo(p, 'demo').memoryDir, 'repo.json')
   writeFileSync(repoJson, JSON.stringify({ url: 'http://[::1]:{port}/' }))
-  const refused = p.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(taskRepo(p, 'demo').workdir, 'src/a.js'), content: 'x' } }, pane)
+  const refused = p.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(taskRepo(p, 'demo').workdir, 'src/a.js'), content: 'x' } }, p.asWorker('coder'))
   assert.equal(decision(refused), 'deny')
   assert.match(refused.json.hookSpecificOutput.permissionDecisionReason, /url: must be a localhost URL with a real port, not \{port\}/)
-  assert.equal(write(p, repoJson, pane), null, 'the file that broke it stays fixable')
 })
 
 test('a task takes the server url and test files from repo.json on its own branch, not the checked-out one', () => {
@@ -610,15 +595,13 @@ test('every worker reads each repo\'s map root in rules.md, and the map path ins
   assert.ok(rules.indexOf('## Codebase map') < rules.indexOf('## Safety'))
 })
 
-test('the orchestrator writes the task\'s map, never the main tree\'s, and a broken map stops the task at the notes step', () => {
+test('a broken map stops the task at the notes step', () => {
   const p = project({ notes: false, memory: 'repo' })
   writeMap(join(p.repo('web'), '.enki-pi'))
   git(p.repo('web'), 'add', '-A')
   git(p.repo('web'), 'commit', '-qm', 'map')
   const pane = start(p, 'demo')
   const memoryDir = taskRepo(p, 'demo').memoryDir
-  assert.equal(write(p, join(memoryDir, 'map/app/deep.md'), pane), null, 'its own task\'s map, at any depth')
-  assert.equal(write(p, join(p.repo('web'), '.enki-pi/map/app.md'), pane), 'deny', 'the main tree\'s map')
   const plan = p.planReady('# Plan\n', pane)
   p.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan } }, { ...IDENTITY, ...pane })
   assert.equal(p.enki(['team', 'start'], pane).code, 0)

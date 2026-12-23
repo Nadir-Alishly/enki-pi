@@ -46,5 +46,15 @@ export function orchestratorPrompt({ cwd, env = process.env }) {
   const bound = task
     ? `\n\n## This session\n\nYou are running task \`${task.slug}\` (phase: ${readState(task.taskDir).phase}). Run \`enki resume ${task.slug}\` before anything else, and continue from the recorded phase.\n`
     : ''
-  return prompt + bound
+  return prompt + projectRules(config.policy) + bound
+}
+
+/** The project's own policy, in words: agents are held to it, the orchestrator is only told. */
+function projectRules({ protected: paths = [], secrets = [], bash = [] } = {}) {
+  const rules = [
+    ...bash.map(rule => rule.reason),
+    ...(paths.length ? [`Protected files: ${paths.join(', ')}`] : []),
+    ...(secrets.length ? [`Secrets: ${secrets.join(', ')}`] : []),
+  ]
+  return rules.length ? `\n\n## This project's rules\n\nAgents are held to these. Keep to them too, unless the user asks otherwise:\n\n${rules.map(rule => `- ${rule}`).join('\n')}\n` : ''
 }

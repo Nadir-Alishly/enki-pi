@@ -20,7 +20,7 @@ Then open pi in your project:
 /enki-init
 ```
 
-It sets up `.enki-pi/` and asks what it can't tell from the code. Start a new session afterwards. It runs as the orchestrator: name a task, describe the change, and it begins. Enki does nothing in projects without `.enki-pi/config.json`. Run `enki doctor` from pi's bash (type `! enki doctor`) to check the setup.
+It sets up `.enki-pi/` and asks what it can't tell from the code. Start a new session afterwards. It runs as the orchestrator: say you want a task, name it and describe the change, and it begins. For anything smaller, just ask. Enki does nothing in projects without `.enki-pi/config.json`. Run `enki doctor` from pi's bash (type `! enki doctor`) to check the setup.
 
 An empty folder works too: run `git init`, then `/enki-init`, and commit `.enki-pi/` on your working branch (`dev` by default) before the first task. That task's plan picks the stack and its test and start commands.
 
@@ -38,11 +38,11 @@ Then start a new session.
 
 ## What happens on a task
 
-The orchestrator never writes code. It passes your request on and runs the team: one pi worker per step, hosted by a small background process (enkid), which you can watch on the [dashboard](docs/dashboard.md). With `ENKI_BACKEND=herdr`, each worker runs in a visible [herdr](https://herdr.dev) pane instead.
+Your pi session is the orchestrator. Ask it for something directly and it does it, like any pi session: no rules hold it back. Ask for a **task**, and it passes your request on and runs the team: one pi worker per step, hosted by a small background process (enkid), which you can watch on the [dashboard](docs/dashboard.md). With `ENKI_BACKEND=herdr`, each worker runs in a visible [herdr](https://herdr.dev) pane instead.
 
 With enki's **Full** workflow, the default:
 
-1. **Request.** You name the task and describe the change. The orchestrator writes down your words and passes them on: it carries messages between you and the team, and never plans or designs itself.
+1. **Request.** You name the task and describe the change. The orchestrator writes down your words and passes them on: in a task it carries messages between you and the team, and leaves the planning and design to them.
 2. **Scout and spec writer.** The scout explores the code. The spec writer writes the spec from your request and the scout's findings: what is to be built and how it will be judged, with acceptance criteria and the public interface, never how to build it. Questions only you can answer come to you through the orchestrator, and your answers go back.
 3. **Spec approval.** The orchestrator shows you the spec, word for word, with `enki_present`. Click yes to approve it, or no to ask for changes, which go back to the spec writer. The approved spec is saved as `spec.md`.
 4. **Planner and approval.** The planner writes how to meet the spec: sub-goals, approach and steps, asking you only about the approach. It's shown to you the same way. Approve it, or ask for changes: to the plan, which go back to the planner, or to the spec, which go to the spec writer and then to you again. If the planner finds the spec can't be met, it sends it back to the spec writer instead of planning around it. Nothing changes before you approve both.
