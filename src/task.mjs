@@ -524,6 +524,9 @@ function requireTask(root, slug) {
   return task
 }
 
+const cantRun = task =>
+  `The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nDon't fix the plan yourself. Tell the user, and with their words send it back to the planner: enki outcome approval change-plan --by user --note "<their words>"`
+
 export async function teamStart({ root, slug }) {
   requireHerdr()
   let task = requireTask(root, slug)
@@ -531,7 +534,7 @@ export async function teamStart({ root, slug }) {
     throw new EnkiError(`The plan isn't approved (phase: ${task.phase}). Present it with enki_present first. Coder, tester and reviewer can't start until then.`)
   }
   if (task.workflowProblems?.length) {
-    throw new EnkiError(`The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`)
+    throw new EnkiError(cantRun(task))
   }
   const config = loadTaskConfig(task)
   // repo.json may have changed on the task's branch since the task began, for instance with the server's url.
@@ -748,7 +751,7 @@ function outcomeLines(state, role) {
   const outcomes = teamOf(state)[role]?.outcomes ?? []
   if (outcomes.length === 0) return []
   return [
-    '5. Before your reply, report how it went by running exactly one of these:',
+    '4. Once the report is written, report how it went by running exactly one of these:',
     ...outcomes.map(outcome => `   enki report ${outcome.id}${outcome.description ? `  (${outcome.description})` : ''}`),
   ]
 }
@@ -794,7 +797,7 @@ function revisitLines(state, role, revisit) {
       return lines
     }
     const criteria = [...new Set(said.flat())].sort((a, b) => a - b)
-    lines.push(`Since your last visit, the coder changed what affects ${criteria.map(n => `AC ${n}`).join(', ')}. Re-check only those, and what failed in your previous report. Carry the rest forward from that report as passed.`)
+    lines.push(`Since your last visit, the coder changed what affects ${criteria.map(n => `AC ${n}`).join(', ')}. Re-check only those, and what failed or wasn't checked in your previous report. Carry every other result forward as that report gave it.`)
     return lines
   }
   if (revisit.changes.length === 0) {
@@ -815,15 +818,16 @@ function writeEnvelope(state, role, briefPath, report, inputs = [], revisit = nu
   mkdirSync(dir, { recursive: true })
   mkdirSync(scratch, { recursive: true })
   const path = join(dir, `${String(seq).padStart(3, '0')}-${role}.prompt.md`)
+  const outcomes = outcomeLines(state, role)
   writeFileSync(
     path,
     [
       `1. Read the task rules: ${join(state.taskDir, 'rules.md')}`,
-      `2. Read your brief and do the work: ${resolve(briefPath)}`,
+      `2. Read your brief, and what this file adds below, and do the work: ${resolve(briefPath)}`,
       `3. Write your full report to: ${join(state.taskDir, report)}`,
       `Your scratch folder, for temporary files, copies and logs: ${scratch}`,
-      '4. Reply in the terminal with at most 15 lines: status, key results, blockers and the report path.',
-      ...outcomeLines(state, role),
+      ...outcomes,
+      `${outcomes.length ? 5 : 4}. Reply in the terminal with at most 15 lines: status, key results, what you couldn't check, blockers and the report path.`,
       ...inputLines(state, role, inputs),
       ...revisitLines(state, role, revisit),
       ...workflowLines(state, role),
@@ -969,7 +973,7 @@ function routingText(task, id, outcome, result) {
     if (result.stop) {
       lines.push(`${id} has been handed to you ${task.run.steps[id].handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide (enki resume ${id} --by user to send it back, enki outcome ${id} <outcome> --by user to move on, or enki phase done --by user to finish the task as it is).`)
     } else if (result.reason.startsWith('limit')) {
-      lines.push(`Only the user can decide how to go on: ask them, then run enki outcome ${id} <outcome> --by user, or stop the task.`)
+      lines.push(`Only the user can decide how to go on: ask them, then run enki outcome ${id} <outcome> --by user, or stop the task. The same outcome (${outcome}) sends the work round once more; another accepts it as it is.`)
     } else if (result.reason.startsWith('the plan can\'t') || result.reason.startsWith('the spec can\'t')) {
       lines.push(`Send it back with what's missing: enki resume ${id} --note "<what to fix>". Don't fix the ${result.reason.startsWith('the spec') ? 'spec' : 'plan'} yourself.`)
     } else if (readWorkflowSnapshot(task.taskDir).nodes.find(node => node.id === id)?.kind === 'verify') {
@@ -997,7 +1001,7 @@ function routingText(task, id, outcome, result) {
 /** The run in a few lines: what can start now, what's running, what's with the orchestrator. */
 function nextSummary(task) {
   if (!task.run) return ''
-  if (runEnded(task.run)) return 'The workflow has reached its end: write the notes, then load enki-report.'
+  if (runEnded(task.run)) return 'The workflow has reached its end. Load the enki-report skill.'
   const workflow = readWorkflowSnapshot(task.taskDir)
   const ready = readySteps(task.run, workflow)
   const lines = []
@@ -1126,7 +1130,7 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
   const graph = Boolean(task.run)
   if (!graph && !entry.intake && !task.approved) throw new EnkiError(`The ${role} can't work until the plan is approved.`)
   if (task.approved && task.workflowProblems?.length) {
-    throw new EnkiError(`The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`)
+    throw new EnkiError(cantRun(task))
   }
   // Whether the workflow has work for it comes first: an agent not yet started may not be needed.
   if (graph) {
@@ -1381,7 +1385,7 @@ function acceptKnownFailures(task, workflow, node) {
 /** The orchestrator's view of the run: what to brief now, what's running and what's with it. */
 export function next({ root, slug }) {
   const task = requireTask(root, slug)
-  if (task.workflowProblems?.length) return `The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`
+  if (task.approved && task.workflowProblems?.length) return cantRun(task)
   if (!task.run) {
     if (!task.approved) return `This task started before workflows. Before the plan is approved, only these steps can work: ${agentSteps(teamOf(task)).filter(id => teamOf(task)[id].intake).join(', ') || 'none'}.`
     return 'This task was approved before workflows: follow the fixed flow in the execute skill.'
@@ -1722,7 +1726,7 @@ const NEXT_STEP = {
   testing: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
   review: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
   fixing: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
-  notes: 'Update the repo notes. Skill: enki-report',
+  notes: 'Update each repo\'s map, or its notes. Skill: enki-report',
   reporting: 'Write report.md. Skill: enki-report',
   done: 'Finished.',
 }

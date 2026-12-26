@@ -38,7 +38,7 @@ export const TOOLS = [
   {
     name: 'enki_phase',
     label: 'Enki phase',
-    description: 'Move the task to a phase (baseline, coding, notes, reporting, done...). Same as `enki phase <name>`. abandon: only if the user drops the task. by "user": the user wants to finish with steps still open.',
+    description: 'Move the task to a phase: baseline, coding, notes, reporting or done. Same as `enki phase <name>`. done commits the task\'s branch and removes its worktree. abandon: only with done, and only if the user drops the task. by "user": only when the user said to finish with steps still open.',
     parameters: { type: 'object', properties: { phase: { type: 'string' }, abandon: { type: 'boolean' }, by: { type: 'string', enum: ['user'] } }, required: ['phase'] },
     run: phase,
   },
@@ -46,7 +46,7 @@ export const TOOLS = [
     name: 'enki_handoff',
     label: 'Enki hand-off',
     description:
-      'Move a step on. action "resume": send one that is with you back to work with a note for its next brief (`enki resume <step> --note`; by "user" when they want it to go on past its limit). action "outcome": record the outcome the user decided for any step that is not working right now, with by "user" and only on their words (`enki outcome <step> <outcome> --by user`).',
+      'Send a step that is with you back to work, or record the outcome the user decided for a step. action "resume" needs a note, which goes into the step\'s next brief (`enki resume <step> --note`); add by "user" when they want it to go on after too many hand-offs. action "outcome" needs outcome and by "user", works on any step that is not working right now, and is only for what the user said (`enki outcome <step> <outcome> --by user`); note carries their words.',
     parameters: {
       type: 'object',
       properties: {
@@ -64,7 +64,7 @@ export const TOOLS = [
     name: 'enki_present',
     label: 'Enki present',
     description:
-      'Show the user the spec or the plan that waits for their approval, and record their decision. Pass only the kind: the text is read from the task\'s files, and approval is recorded only if the user chooses Approve. If they ask for changes, the result tells you how to pass them on.',
+      'Show the user the spec or the plan that waits for their approval, and record their decision. Pass only the kind: the text is read from the task\'s files, and approval is recorded only if the user chooses Approve. Call it when enki says the spec or the plan waits for the user. If they ask for changes, the result tells you how to pass them on.',
     parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['spec', 'plan'] } }, required: ['kind'] },
     run: presentTool,
   },

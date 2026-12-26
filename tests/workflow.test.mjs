@@ -629,3 +629,12 @@ test('one visit does all of an agent’s plan steps, and a blocked visit leaves 
   assert.equal(decided.code, 0, decided.err)
   assert.deepEqual([1, 2].map(n => status(stuck, n)), ['done', 'done'], 'the user’s decision moves the work on, and the plan with it')
 })
+
+test('the lines enki reads from a plan are read as the planner is told', () => {
+  // agents/planner/AGENT.md warns about each of these: change them together.
+  assert.deepEqual(readApprovedScope('Scope: deps, infra').scope, ['deps'], 'one Scope line each')
+  assert.deepEqual(readApprovedScope('Scope: deps zod\nScope: infra CI').scope, ['deps', 'infra'])
+  assert.equal(readApprovedScope('Tests: none, only copy changes').tests, true, 'a reason on the line cancels it')
+  assert.equal(readApprovedScope('Tests: none').tests, false)
+  assert.deepEqual(readApprovedScope('Skip: qa because').skip, ['qa', 'because'], 'every word is a step')
+})

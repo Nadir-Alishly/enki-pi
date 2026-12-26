@@ -115,7 +115,7 @@ export function renderSkill(skill, projectRoot) {
 
 const SKILLS_INTRO = `# Your skills
 
-These were chosen for your role, and are the only skills you have. Follow them where they apply. The task rules, the brief and enki's hooks take priority over anything here.`
+These were chosen for your role, and are the only skills you have. Use one when its job is part of what your brief asks for, and leave it otherwise. The task rules, your brief and your role take priority over anything here: a skill never widens what you may do.`
 
 /** Whether a skill must go into the role file: its text needs variables filled, it hides from the model, or the worker can't reach its folder (a container). */
 export const needsInlining = (skill, { sandbox = false } = {}) =>

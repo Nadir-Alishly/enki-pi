@@ -1,6 +1,6 @@
 ---
 name: {{id}}
-description: One line on what this agent does and when a workflow should use it.
+description: One line on what this agent produces and when a workflow should use it.
 ---
 
 # {{name}}
@@ -15,7 +15,7 @@ You are the {{name}} on an enki team. Say in a sentence or two what you are for,
 
 ## What you do
 
-The work itself, step by step: what to check, what to look out for, and what good looks like.
+The work itself: what to decide and how, what's easy to get wrong here, and what good looks like, in terms someone could check. Say what to do when something it needs is missing.
 
 ## What you change
 
@@ -23,7 +23,7 @@ The work itself, step by step: what to check, what to look out for, and what goo
 
 ## Your report
 
-Write your full report to the file your brief names: what you did, what you found, and anything the next step or the user needs to know. Reply in the terminal with at most 15 lines.
+What you did, what you found and the evidence for it, what you couldn't check, and anything the next step or the user needs to know.
 
 ## Outcomes
 

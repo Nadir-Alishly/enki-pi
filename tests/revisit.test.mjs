@@ -67,6 +67,7 @@ test('the criteria a coder says it affected reach QA and the tester, and no file
   const qa = envelope(project, 'qa')
   assert.match(qa, /Visit 2\. Your previous report: .*qa-r1\.md/)
   assert.match(qa, /affects AC 2, AC 4, AC 5\. Re-check only those/)
+  assert.match(qa, /Carry every other result forward as that report gave it/, 'a fail or an unchecked result is never carried as a pass')
   assert.doesNotMatch(qa, /cart\.js|early\.js/, 'a blind step never learns which files changed')
   ask(project, 'tester')
   assert.match(envelope(project, 'tester'), /affects AC 2, AC 4, AC 5/)

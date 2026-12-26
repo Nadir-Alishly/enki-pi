@@ -1,11 +1,11 @@
 ---
 name: enki-task
-description: Starts an enki task, a change made by a team of agents through a workflow. Use when the user wants something run as a task, or names a workflow; not for work they ask you to do yourself. Covers recording the request, the steps before the plan, relaying the spec writer's and the planner's questions, and presenting the spec and then the plan for approval.
+description: Starts an enki task, a change made by a team of agents through a workflow, and takes it to an approved spec and plan. Use when the user wants something run as a task, including more work on a finished task or its pull request, or names a workflow (full, quick-fix, research, map or their own). Not for work they ask you to do yourself.
 ---
 
 # Enki task intake
 
-Every task starts here. In a task you carry messages: the user's words to the team, the spec writer's and the planner's questions, spec and plan to the user, and their answers back. You don't write the spec or the plan, design the change, or answer for the user. The user approves twice: first the spec (what is built), then the plan (how). Nothing changes in the code until both are approved.
+Every task starts here, and leaves here with an approved plan. In a task you carry messages: the user's words to the team, the spec writer's and the planner's questions, spec and plan to the user, and their answers back. You don't write the spec or the plan, design the change, or answer for the user. The user approves twice: first the spec (what is built), then the plan (how). Nothing changes in the code until both are approved.
 
 ## 1. Start the task
 
@@ -16,7 +16,7 @@ Every task starts here. In a task you carry messages: the user's words to the te
    - If it refuses (uncommitted changes, no commits, a missing or out-of-date branch, an existing branch, a branch checked out elsewhere, an open task), tell the user exactly what it said: committing, pulling and switching branches are theirs to do.
    - If it exits 3, a folder trust prompt is waiting: ask the user whether to trust the folder, and if they agree, run `enki answer <step> trust`, then `enki start <step>`.
 3. Write the user's request to `<task folder>/request.md`, in their own words: what they asked for, and anything they pointed to (files, links, screenshots). Add nothing of your own: no approach, no assumptions, no plan.
-4. Run `enki status`, and note each affected repo's memory at the `Memory for <repo>` path it gives: its codebase map in `map/` (the root, `map/README.md`, is in every worker's `rules.md`), or its `notes.md` in a repo without one. A project that hasn't run `enki migrate` keeps its notes in `.enki-pi/notes/<repo>.md`. To build a repo's first map, the user starts a task with `--workflow map`.
+4. Run `enki status`, and find each affected repo's memory at the `Memory for <repo>` path it gives: its codebase map in `map/` (the root, `map/README.md`, is in every worker's `rules.md`), or its `notes.md` in a repo without one. A project that hasn't run `enki migrate` keeps its notes in `.enki-pi/notes/<repo>.md`. To build a repo's first map, the user starts a task with `--workflow map`.
 
 ## 2. Run the steps before the plan
 
@@ -24,6 +24,7 @@ Repeat until the plan waits for approval. On the way, the spec waits for approva
 
 1. Run `enki next`. It lists the ready steps and what sent them work.
 2. Write each ready step's brief to `<task folder>/briefs/`, and `enki ask <step> <brief>` it with `enki_background`.
+   - **In a `map` or `research` workflow,** say so in the scout's and the spec writer's briefs: only the planner is told which workflow it is.
    - **Scout:** point to `request.md` and the map areas that matter (or the notes), and ask what the plan will need to know. Follow-up questions go to the scout the same way. Don't explore yourself beyond small, targeted reads.
    - **Spec writer:** point to `request.md`, the scout's report and the map areas that matter (or the notes). Its instructions say what a spec holds: don't add your own, and don't suggest an approach.
    - **Planner:** point to the scout's report and the map areas that matter (or the notes). Enki adds `request.md` and the approved `spec.md`, the task's workflow and the others it could switch to, read from their graphs. Its instructions say what a plan holds: don't add your own.
@@ -45,16 +46,17 @@ When the planner reports `spec`, it found the approved spec can't be met: enki s
 
 Both go to the user the same way. When `enki next` says the spec or the plan waits for the user:
 
-1. Call `enki_present` with `kind` `spec` or `plan`, whichever waits. It shows the user the file itself, word for word: you never pass the text, and you can't change it. If `enki_present` is not among your tools, tell the user to type `/enki-approve`: it does the same, and you carry on from the message it sends you. Never record an approval any other way.
-3. If the user chooses Approve, enki records it and replies how to continue. An approved spec is saved as `spec.md`, which the tester and QA work from, and the planner is queued.
-4. If the user asks for changes, the tool's result says where they go and gives their words: pass them on with `enki_handoff` (action `outcome`, `by` `user`, `note` their words), or the matching `enki outcome ... --by user`. The result names the step and outcome; for reference:
+1. Call `enki_present` with `kind` `spec` or `plan`, whichever waits. It shows the user the file itself, word for word. If `enki_present` is not among your tools, tell the user to type `/enki-approve`: it does the same, and you carry on from the message it sends you. Never record an approval any other way.
+2. If the user chooses Approve, enki records it and replies how to continue. An approved spec is saved as `spec.md`, which the tester and QA work from, and the planner is queued.
+3. If the user asks for changes, the tool's result says where they go and gives their words: pass them on with `enki_handoff` (action `outcome`, `by` `user`, `note` their words), or the matching `enki outcome ... --by user`. The result names the step and outcome; for reference:
    - **At the spec:** `enki outcome spec-approval changes --by user --note "<their words>"`.
    - **At the plan:** decide from their words whether they change *how* it's built (the plan) or *what* is built (behaviour, scope, the public interface: the spec). Tell the user which you chose, and ask them when you can't tell. Then `enki outcome approval change-plan --by user --note "<their words>"`, or `enki outcome approval change-spec --by user --note "<their words>"`. A change to the spec means the user approves the new spec, then a new plan.
 
    Then brief the step again when `enki next` says it's ready, and present its new version the same way.
+4. If they close it without deciding, nothing is recorded: ask what they want.
 
 If the plan suggests a skill for an agent, tell the user. They add it on the dashboard's Agents page (for every project) or on the workflow's step in the studio (for this project) before `enki team start`, because a running worker can't pick it up. You can't edit agents yourself.
 
 ## 5. Hand over
 
-Load the **enki-execute** skill.
+Once the plan is approved, load the **enki-execute** skill.

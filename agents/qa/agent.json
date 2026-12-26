@@ -11,15 +11,15 @@
   "outcomes": [
     {
       "id": "pass",
-      "description": "Everything on the list works"
+      "description": "Everything you had to check works"
     },
     {
       "id": "bug",
-      "description": "Something on the list is broken: details and evidence in the report"
+      "description": "Something you had to check is broken: details and evidence in the report"
     },
     {
       "id": "blocked",
-      "description": "Couldn't test: the reason is in the report"
+      "description": "Nothing failed, but something couldn't be checked: what and why is in the report"
     }
   ],
   "effort": "high",

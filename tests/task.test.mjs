@@ -398,6 +398,7 @@ test('reports are numbered by visit, and the brief lists the outcomes to report'
   const first = envelopeOf(project, 'coder-demo', 0)
   assert.match(first, /coder-r1\.md/)
   assert.match(first, /enki report done {2}\(The brief is implemented/)
+  assert.match(first, /\n3\. [^]*\n4\. Once the report is written[^]*\n5\. Reply/, 'the steps are numbered in the order they are done')
   assert.match(first, /enki report blocked/)
   const second = envelopeOf(project, 'coder-demo', 1)
   assert.match(second, /coder-r2\.md/)

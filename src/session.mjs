@@ -44,7 +44,7 @@ export function orchestratorPrompt({ cwd, env = process.env }) {
   if (config.mode !== 'auto' && !task) return null
   const prompt = readFileSync(join(pluginRoot, 'prompts', 'orchestrator.md'), 'utf8')
   const bound = task
-    ? `\n\n## This session\n\nYou are running task \`${task.slug}\` (phase: ${readState(task.taskDir).phase}). Run \`enki resume ${task.slug}\` before anything else, and continue from the recorded phase.\n`
+    ? `\n\n## This session\n\nYou are running task \`${task.slug}\` (phase: ${readState(task.taskDir).phase}). Before you go on with it, load it once in this conversation with \`enki resume ${task.slug}\` and continue from the recorded phase. If the user asks for something else, do that instead.\n`
     : ''
   return prompt + projectRules(config.policy) + bound
 }
