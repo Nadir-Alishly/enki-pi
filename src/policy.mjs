@@ -1,4 +1,4 @@
-// Decides whether a tool call is allowed. Pure apart from reading the default policy once,
+// Decides whether a worker's tool call is allowed. Pure apart from reading the default policy once,
 // so the whole rule set can be tested as a table. `null` means no objection: the normal
 // permission flow still applies, because a hook's silence never approves anything.
 import { readFileSync, realpathSync } from 'node:fs'
@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stepCapabilities, teamOf } from './agents.mjs'
 import { parseCommand, topLevelCommands, writeTargets } from './shell.mjs'
+import { enkiHome } from './state.mjs'
 
 const DEFAULT_POLICY = JSON.parse(readFileSync(new URL('../policy/default.json', import.meta.url), 'utf8'))
 
@@ -27,7 +28,6 @@ function hiddenSteps(state) {
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const READ_TOOLS = new Set(['Read', 'NotebookRead'])
-const STATE_FILES = new Set(['state.json', 'events.jsonl', 'spec.md', 'approved-plan.md', 'rules.md'])
 /** The task-folder files a step may write: its own, and for a step that writes tests, the test notes. */
 function reportPrefixes(ctx) {
   const write = stepCapabilities(ctx.state, ctx.role)?.write
@@ -75,9 +75,10 @@ function canonical(path) {
   }
 }
 
-function toAbsolute(ctx, path) {
+function toAbsolute(ctx, path, { follow = true } = {}) {
   const expanded = path === '~' || path.startsWith('~/') ? join(homedir(), path.slice(1)) : path
-  return canonical(isAbsolute(expanded) ? resolve(expanded) : resolve(ctx.cwd, expanded))
+  const absolute = isAbsolute(expanded) ? resolve(expanded) : resolve(ctx.cwd, expanded)
+  return follow ? canonical(absolute) : join(canonical(dirname(absolute)), basename(absolute))
 }
 
 function isSecret(path, ctx) {
@@ -87,44 +88,18 @@ function isSecret(path, ctx) {
   return matchesGlobs(name, DEFAULT_POLICY.secrets) || matchesGlobs(inProject, ctx.config?.policy?.secrets ?? [])
 }
 
-/** A session's scratch space. Never an exception for the project itself, wherever that lives. */
-function isScratch(ctx, path) {
-  const dir = join(tmpdir(), `enki-${process.getuid?.() ?? 0}`)
-  return isInside(path, dir) && !isInside(path, ctx.root)
-}
+/**
+ * Enki's own folder: the dashboard's key, enkid's socket and the stored secrets. With one of them an agent could drive
+ * the orchestrator, or approve its own plan.
+ */
+const isEnkiOwn = (ctx, path) => isInside(toAbsolute(ctx, path), canonical(enkiHome()))
+const ENKI_OWN = 'Enki\'s own folder is off-limits to agents.'
+
+/** The computer's temp folder is scratch space. Never an exception for the project itself, wherever that lives. */
+const isScratch = (ctx, path) => isInside(path, canonical(tmpdir())) && !isInside(path, ctx.root)
 
 function repoFor(ctx, path) {
   return ctx.state?.repos.find(repo => isInside(path, repo.workdir)) ?? null
-}
-
-const MEMORY_FILES = new Set(['notes.md', 'repo.json', 'playbook.md'])
-
-/** The memory checkout of a repo in the bound task, if `path` is one of its files, in its map, or a note still to fold into it. */
-const taskMemoryFile = (ctx, path) =>
-  (ctx.state?.repos ?? []).find(repo => repo.memoryDir && ((dirname(path) === repo.memoryDir && MEMORY_FILES.has(basename(path))) || ['map', 'unmapped'].some(name => isInside(path, join(repo.memoryDir, name)))))
-
-/** Is `path` in the main tree's memory of one of the task's repos: a memory file, or its map? */
-const mainMemoryFile = (ctx, path) =>
-  (ctx.state?.repos ?? []).some(repo => repo.main && ((MEMORY_FILES.has(basename(path)) && dirname(path) === join(repo.main, '.enki-pi')) || isInside(path, join(repo.main, '.enki-pi', 'map'))))
-
-function orchestratorWrite(ctx, path) {
-  const enkiDir = join(ctx.root, '.enki-pi')
-  const home = homedir()
-  // Its own task's memory, on the task's branch: the one place in a worktree it may write.
-  if (taskMemoryFile(ctx, path)) return null
-  if (isInside(path, join(enkiDir, 'memory'))) return 'Private memory is written only by enki. Edit your task\'s memory checkout instead (enki status shows it).'
-  // During a task, the main tree's memory is the base branch's: changes go on the task's branch.
-  const mainMemory = ctx.state?.worktrees?.length > 0 && mainMemoryFile(ctx, path)
-  if (mainMemory) return 'That is the main tree\'s memory. During a task, write the task\'s copy instead (enki status shows it), so it reaches the base branch only through the merge.'
-  if (isInside(path, join(enkiDir, 'worktrees'))) return 'The orchestrator never edits project files. Delegate this to the coder.'
-  if (isInside(path, enkiDir)) {
-    if (STATE_FILES.has(basename(path)) && isInside(path, join(enkiDir, 'tasks'))) {
-      return `${basename(path)} is written by enki, not edited by hand.`
-    }
-    return null
-  }
-  if (isScratch(ctx, path)) return null
-  return 'The orchestrator never edits project files. Delegate this to the coder.'
 }
 
 function workerWrite(ctx, path) {
@@ -171,13 +146,14 @@ function workerWrite(ctx, path) {
   return null
 }
 
-function checkWrite(ctx, rawPath) {
-  const path = toAbsolute(ctx, rawPath)
+function checkWrite(ctx, rawPath, options) {
+  const path = toAbsolute(ctx, rawPath, options)
+  if (isEnkiOwn(ctx, rawPath)) return ENKI_OWN
   if (isSecret(path, ctx)) return `Secrets are off-limits: ${basename(path)}.`
   if (matchesGlobs(relative(ctx.root, path).split(sep).join('/'), ctx.config?.policy?.protected ?? [])) {
     return `This project protects ${relative(ctx.root, path)}.`
   }
-  return ctx.role === 'orchestrator' ? orchestratorWrite(ctx, path) : workerWrite(ctx, path)
+  return workerWrite(ctx, path)
 }
 
 const isBlind = ctx => Boolean(ctx.state) && isBlindStep(ctx.state, ctx.role)
@@ -250,6 +226,7 @@ function checkBash(ctx, command) {
     for (const token of parsed.tokens.slice(1)) {
       if (token.startsWith('-')) continue
       if (isSecret(token, ctx)) return `Secrets are off-limits: ${basename(token)}.`
+      if (token.includes('/') && !isDynamic(token) && cwdKnown && isEnkiOwn({ ...ctx, cwd }, token)) return ENKI_OWN
       if (isBlind(ctx) && !isDynamic(token) && (token.includes('.') || token.includes('/')) && cwdKnown) {
         const reason = hiddenFrom(ctx, toAbsolute({ ...ctx, cwd }, token))
         if (reason) return reason
@@ -264,7 +241,8 @@ function checkBash(ctx, command) {
     for (const target of writeTargets(parsed)) {
       // A path only the shell can resolve can't be judged here. docs/security.md states this limit.
       if (isDynamic(target) || (!cwdKnown && !isAbsolute(target) && !target.startsWith('~'))) continue
-      const reason = checkWrite({ ...ctx, cwd }, target)
+      // Removing a link removes the link, not what it points to.
+      const reason = checkWrite({ ...ctx, cwd }, target, { follow: basename(parsed.tokens[0]) !== 'rm' })
       if (reason) return reason
     }
   }
@@ -281,10 +259,12 @@ export function decide(ctx, tool, input = {}) {
     const path = input.file_path ?? input.notebook_path
     if (!path) return null
     const absolute = toAbsolute(ctx, path)
+    if (isEnkiOwn(ctx, path)) return ENKI_OWN
     return isSecret(absolute, ctx) ? `Secrets are off-limits: ${basename(path)}.` : hiddenFrom(ctx, absolute)
   }
   if (tool === 'Grep') {
     const target = toAbsolute(ctx, input.path ?? ctx.cwd)
+    if (input.path && isEnkiOwn(ctx, input.path)) return ENKI_OWN
     if (input.path && isSecret(target, ctx)) return `Secrets are off-limits: ${basename(input.path)}.`
     const hidden = hiddenFrom(ctx, target)
     if (hidden) return hidden

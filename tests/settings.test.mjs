@@ -112,6 +112,6 @@ test('models are the ones pi lists, with what each can do', t => {
   assert.equal(result.source, 'pi')
   assert.deepEqual(result.models.map(model => model.id), ['anthropic/claude-opus-5-5', 'anthropic/claude-haiku-4-5', 'local/tiny'])
   const [opus, , tiny] = result.models
-  assert.deepEqual([opus.label, opus.window, opus.efforts.includes('high')], ['claude-opus-5-5', 1000000, true])
+  assert.deepEqual([opus.label, opus.window, opus.efforts.includes('high')], ['claude-opus-5-5 (anthropic)', 1000000, true])
   assert.deepEqual([tiny.window, tiny.efforts], [32000, ['off']], 'a model without thinking has only off')
 })

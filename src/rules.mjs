@@ -25,7 +25,7 @@ function repoLines(state, config) {
       if (source?.gate?.fast) lines.push(`  - Fast gate for the coder: \`${source.gate.fast}\``)
       lines.push(`  - Test files: \`${source?.testGlobs.join('`, `')}\``)
       if (source?.devServer.reload) lines.push(`  - Dev server reload: ${source.devServer.reload}`)
-      if (source?.devServer.restartFor?.length) lines.push(`  - Needs a user restart for: ${source.devServer.restartFor.join(', ')}`)
+      if (source?.devServer.restartFor?.length) lines.push(`  - Needs a server restart for: ${source.devServer.restartFor.join(', ')}`)
       return lines.join('\n')
     })
     .join('\n')

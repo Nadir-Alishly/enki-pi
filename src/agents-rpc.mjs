@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { socketPath } from './enkid.mjs'
+import { CHAT_VERSION, socketPath } from './enkid.mjs'
 import { pluginRoot } from './paths.mjs'
 
 function post(route, body = {}) {
@@ -83,6 +83,23 @@ export const readScreen = name => readAgent(name)
 export function sendKeys() {
   throw new Error('A pi worker has no terminal to send keys to: it never waits on a dialog.')
 }
+
+/** Asks an enkid that can do all the dashboard needs. An older one is replaced, unless agents are at work in it. */
+export async function chat(route, body) {
+  const health = await post('health').catch(() => null)
+  if (health && !(Number(health.chat) >= CHAT_VERSION)) {
+    if ((await listAgents()).length > 0) throw new Error('enkid is still running older code, with agents in it. When their tasks can be interrupted, run: enki daemon stop. Then try again: tasks started here show as stopped, and can be resumed.')
+    await shutdown()
+  }
+  return daemon(`chat-${route}`, body)
+}
+
+/** An orchestrator's state, or null when it has none running or enkid is down: looking never starts one. */
+export const chatState = body => post('chat-state', body).then(result => result.chat, () => null)
+export const stopChat = task => post('chat-stop', { task }).catch(() => {})
+/** Stops an orchestrator in the middle of its work, with everything it started. */
+export const haltChat = task => post('chat-halt', { task }).catch(() => {})
+export const abortAgent = name => post('abort', { name })
 
 /** Every live worker, or [] when enkid isn't running (then none are). */
 export async function listAgents() {

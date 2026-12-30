@@ -592,11 +592,6 @@ test('the coder writes in its own worktree, and nowhere else', () => {
   assert.match(other.json.hookSpecificOutput.permissionDecisionReason, /another task's worktree/)
 })
 
-test('the orchestrator cannot edit a worktree', () => {
-  const project = started()
-  assert.equal(write(project, join(worktreeOf(project), 'src/app.js')), 'deny')
-})
-
 test('the coder\'s changes in a worktree are hidden from the tester', () => {
   const project = started()
   project.hook('post-tool-use', { tool_name: 'ExitPlanMode', tool_response: { plan: project.planReady('# Plan') } }, IDENTITY)

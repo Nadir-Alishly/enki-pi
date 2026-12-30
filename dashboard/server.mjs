@@ -1,16 +1,18 @@
 // The dashboard server. One per machine, owned by no session: enki starts it when it's down,
-// and it exits by itself after a while with nothing open. It changes nothing but its own cache,
-// its own record in ~/.enki-pi/dashboard.json, and a project's config.json when its settings page saves.
-import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+// and it exits by itself after a while with nothing open. Any browser on this computer may look. Changing anything,
+// starting a task and talking to an orchestrator take the key an unlocked browser holds.
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { enkiHome, writeJsonAtomic } from '../src/state.mjs'
+import { enkiHome, statePath, tasksDir, writeJsonAtomic } from '../src/state.mjs'
 import { buildId, dashboardDir } from './build.mjs'
 import { fingerprint, liveAgents, projectDetail, projectList, projectMap, projects, taskDetail } from './model.mjs'
 import { agentAction, exportAgentBundle, readAgents } from './agents.mjs'
+import { chatAction, chatState, findFiles, startOptions, startTask } from './chat.mjs'
 import { exportBundle, libraryAction, readLibrary } from './library.mjs'
 import { configHashes, projectSkills, readSettings, saveSettings, SettingsError } from './settings.mjs'
+import { toolCatalog } from './tools.mjs'
 import { TokenCache } from './tokens.mjs'
 import { dashboardPort } from '../src/dashboard.mjs'
 
@@ -20,13 +22,25 @@ const pollMs = Number(process.env.ENKI_DASHBOARD_POLL_MS || 2000)
 // ENKI_DASHBOARD_BUILD stands in for an older version in tests.
 const build = process.env.ENKI_DASHBOARD_BUILD || buildId()
 const token = randomBytes(16).toString('hex')
-// The settings page sends this with each save. Only a page served from here can read it.
-const editToken = randomBytes(16).toString('hex')
+const LOCKED = 'This browser can only look. To unlock it, run: enki dashboard --open'
 // An imported workflow carries its roles' instructions, so this is more than a settings save needs.
 const MAX_BODY = 512 * 1024
+// A message may carry pictures.
+const MAX_CHAT_BODY = 24 * 1024 * 1024
+const CODE_MS = 60000
 const infoPath = join(enkiHome(), 'dashboard.json')
 
 mkdirSync(enkiHome(), { recursive: true })
+
+/** What an unlocked browser holds. It outlives this server, so a browser is unlocked once. Agents can't read enki's folder. */
+const keyPath = join(enkiHome(), 'dashboard-key')
+if (!existsSync(keyPath)) writeFileSync(keyPath, randomBytes(32).toString('hex'), { mode: 0o600 })
+const key = readFileSync(keyPath, 'utf8').trim()
+const hasKey = request => {
+  const given = Buffer.from(String(request.headers['x-enki-edit'] ?? ''))
+  return given.length === key.length && timingSafeEqual(given, Buffer.from(key))
+}
+const codes = new Map() // code -> when it stops working
 const tokens = new TokenCache(join(enkiHome(), 'dashboard.db'))
 
 const STATIC = {
@@ -39,8 +53,16 @@ const STATIC = {
   '/graph.js': ['graph.js', 'text/javascript; charset=utf-8'],
   '/studio.js': ['studio.js', 'text/javascript; charset=utf-8'],
   '/map.js': ['map.js', 'text/javascript; charset=utf-8'],
+  '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'],
+  '/start.js': ['start.js', 'text/javascript; charset=utf-8'],
+  '/markdown.js': ['markdown.js', 'text/javascript; charset=utf-8'],
+  '/pictures.js': ['pictures.js', 'text/javascript; charset=utf-8'],
+  '/notices.js': ['notices.js', 'text/javascript; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
 }
+
+// Read once: after an update, a server still running keeps the page that matches its own API until it is replaced.
+for (const entry of Object.values(STATIC)) entry[0] = readFileSync(join(dashboardDir, 'public', entry[0]))
 
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`])
 const allowedOrigins = new Set([...allowedHosts].map(host => `http://${host}`))
@@ -100,18 +122,36 @@ const server = createServer(async (request, response) => {
     setTimeout(shutdown, 50)
     return
   }
+  // `enki dashboard --open` asks for a code with the token only this user's files hold, and the page trades it for the key.
+  if (request.method === 'POST' && url.pathname === '/api/unlock-code') {
+    if (request.headers['x-enki-token'] !== token) return send(response, 403, { error: 'Bad token' })
+    const code = randomBytes(16).toString('hex')
+    codes.set(code, Date.now() + CODE_MS)
+    return send(response, 200, { code })
+  }
+  if (request.method === 'POST' && url.pathname === '/api/unlock') {
+    if (!allowedOrigins.has(request.headers.origin ?? '')) return send(response, 403, { error: 'Forbidden origin' })
+    const code = await readBody(request, 200).catch(() => '')
+    const good = (codes.get(code) ?? 0) > Date.now()
+    codes.delete(code)
+    return good ? send(response, 200, { key }) : send(response, 403, { error: 'That link was used already, or is too old. Run enki dashboard --open again.' })
+  }
   const settingsMatch = /^\/api\/projects\/([\w-]+)\/settings$/.exec(url.pathname)
   const libraryMatch = /^\/api\/projects\/([\w-]+)\/library$/.exec(url.pathname)
   const agentsMatch = /^\/api\/projects\/([\w-]+)\/agents$/.exec(url.pathname)
   if (request.method === 'POST' && settingsMatch) return saveRequest(request, response, settingsMatch[1], saveSettings)
   if (request.method === 'POST' && libraryMatch) return saveRequest(request, response, libraryMatch[1], libraryAction)
   if (request.method === 'POST' && agentsMatch) return saveRequest(request, response, agentsMatch[1], agentAction)
+  const startMatch = /^\/api\/projects\/([\w-]+)\/start$/.exec(url.pathname)
+  const chatMatch = /^\/api\/projects\/([\w-]+)\/tasks\/([\w.-]+)\/chat$/.exec(url.pathname)
+  const filesMatch = /^\/api\/projects\/([\w-]+)\/files$/.exec(url.pathname)
+  if (request.method === 'POST' && startMatch) return saveRequest(request, response, startMatch[1], startTask, MAX_CHAT_BODY)
+  if (request.method === 'POST' && chatMatch) return saveRequest(request, response, chatMatch[1], (project, body) => chatAction(project, taskFolder(project, chatMatch[2]), body), MAX_CHAT_BODY)
   if (request.method !== 'GET') return send(response, 405, { error: 'Not allowed' })
 
   try {
     if (STATIC[url.pathname]) {
-      const [file, type] = STATIC[url.pathname]
-      return send(response, 200, readFileSync(join(dashboardDir, 'public', file)), type)
+      return send(response, 200, ...STATIC[url.pathname])
     }
     if (url.pathname === '/favicon.ico') {
       response.writeHead(204, { 'cache-control': 'max-age=86400' })
@@ -127,13 +167,26 @@ const server = createServer(async (request, response) => {
       request.on('close', () => clients.delete(response))
       return
     }
-    if (url.pathname === '/api/session') return send(response, 200, { editToken })
+    if (url.pathname === '/api/tools') return send(response, 200, await toolCatalog())
+    if (url.pathname === '/api/session') return send(response, 200, { unlocked: hasKey(request) })
     const projectMatch = /^\/api\/projects\/([\w-]+)$/.exec(url.pathname)
     const taskMatch = /^\/api\/projects\/([\w-]+)\/tasks\/([\w.-]+)$/.exec(url.pathname)
     const skillsMatch = /^\/api\/projects\/([\w-]+)\/skills$/.exec(url.pathname)
     const mapMatch = /^\/api\/projects\/([\w-]+)\/map$/.exec(url.pathname)
     const exportMatch = /^\/api\/projects\/([\w-]+)\/library\/export\/([\w-]+)$/.exec(url.pathname)
     const agentExportMatch = /^\/api\/projects\/([\w-]+)\/agents\/export\/([\w-]+)$/.exec(url.pathname)
+    if (chatMatch || filesMatch || startMatch) {
+      // The conversation can hold anything the orchestrator read, and the plan a blind agent mustn't see.
+      if (!startMatch && !hasKey(request)) return send(response, 403, { error: LOCKED, locked: true })
+      const found = projects().find(item => item.id === (chatMatch ?? filesMatch ?? startMatch)[1])
+      if (!found) return send(response, 404, { error: 'No such project' })
+      if (startMatch) return send(response, 200, startOptions(found))
+      if (filesMatch) return send(response, 200, findFiles(found, url.searchParams.get('q') ?? ''))
+      const number = name => (url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined)
+      let gone = false
+      response.on('close', () => { gone = true })
+      return send(response, 200, await chatState(found.root, taskFolder(found, chatMatch[2]), { from: number('from'), rev: number('rev'), key: url.searchParams.get('key'), before: number('before'), gone: () => gone }))
+    }
     const project = projects().find(item => item.id === (projectMatch ?? taskMatch ?? settingsMatch ?? skillsMatch ?? libraryMatch ?? exportMatch ?? agentsMatch ?? agentExportMatch ?? mapMatch)?.[1])
     if ((settingsMatch || skillsMatch || libraryMatch || exportMatch || agentsMatch || agentExportMatch || mapMatch) && !project) return send(response, 404, { error: 'No such project' })
     if (libraryMatch) return send(response, 200, readLibrary(project))
@@ -164,17 +217,24 @@ const server = createServer(async (request, response) => {
     }
     return send(response, 404, { error: 'Not found' })
   } catch (error) {
-    return send(response, 500, { error: error.message })
+    return send(response, error instanceof SettingsError ? error.status : 500, { error: error.message })
   }
 })
 
-function readBody(request) {
+/** A task's folder, for an id that names one: never a path from the request. */
+function taskFolder(project, id) {
+  const dir = join(tasksDir(project.root), id)
+  if (id.startsWith('.') || !existsSync(statePath(dir))) throw new SettingsError(404, 'No such task')
+  return dir
+}
+
+function readBody(request, max = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
     request.on('data', chunk => {
       size += chunk.length
-      if (size > MAX_BODY) {
+      if (size > max) {
         reject(new SettingsError(413, 'Too large'))
         request.destroy()
       } else chunks.push(chunk)
@@ -185,26 +245,29 @@ function readBody(request) {
 }
 
 /**
- * The writes: a project's settings, and its library's actions. Only the page served from here can make it: the Origin is
- * our own, the edit token is one only our page can read, and JSON forces a browser preflight we
+ * The writes: settings, the library, new tasks and what goes to an orchestrator. Only an unlocked page served from here can
+ * make them: the Origin is our own, the key is one only that browser holds, and JSON forces a browser preflight we
  * never answer. The file comes from the project registry, never from the request.
  */
-async function saveRequest(request, response, id, handle) {
+async function saveRequest(request, response, id, handle, max = MAX_BODY) {
   if (!allowedOrigins.has(request.headers.origin ?? '')) return send(response, 403, { error: 'Forbidden origin' })
-  if (request.headers['x-enki-edit'] !== editToken) return send(response, 403, { error: 'Bad token' })
+  if (!hasKey(request)) return send(response, 403, { error: LOCKED, locked: true })
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) return send(response, 415, { error: 'Send JSON' })
-  if (Number(request.headers['content-length'] ?? 0) > MAX_BODY) return send(response, 413, { error: 'Too large' })
+  if (Number(request.headers['content-length'] ?? 0) > max) {
+    request.resume() // Read, so the browser hears the answer instead of a broken connection.
+    return send(response, 413, { error: 'Too large' })
+  }
   try {
     const project = projects().find(item => item.id === id)
     if (!project) return send(response, 404, { error: 'No such project' })
     let body
     try {
-      body = JSON.parse(await readBody(request))
+      body = JSON.parse(await readBody(request, max))
     } catch (error) {
       if (error instanceof SettingsError) throw error
       return send(response, 400, { error: 'Invalid JSON' })
     }
-    const saved = handle(project, body)
+    const saved = await handle(project, body)
     await refresh().catch(() => {})
     return send(response, 200, saved)
   } catch (error) {

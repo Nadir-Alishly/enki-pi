@@ -11,7 +11,7 @@
   "outcomes": [
     {
       "id": "done",
-      "description": "The report is written: what the plan needs to know about the code"
+      "description": "The report is written: what the brief asked about the code"
     },
     {
       "id": "blocked",

@@ -6,7 +6,8 @@ import { ensureDashboardInBackground } from './dashboard.mjs'
 import { locate } from './gate.mjs'
 import { loadProjectConfig } from './memory.mjs'
 import { pluginRoot } from './paths.mjs'
-import { readState, recordEvent, resolveTask } from './state.mjs'
+import { orchestratorKey, readState, recordEvent, resolveTask } from './state.mjs'
+import { openTerminal } from './terminals.mjs'
 
 /** Workers report their extension as live so `enki` can verify the policy is enforced. */
 export function startWorkerSession({ env = process.env, source = null } = {}) {
@@ -18,6 +19,7 @@ export function startWorkerSession({ env = process.env, source = null } = {}) {
 export function startOrchestratorSession({ cwd, env = process.env, sessionId = null, sessionFile = null, source = null }) {
   const where = locate(cwd, env)
   if (!where || where.worker) return
+  openTerminal(orchestratorKey(env))
   const task = resolveTask(where.root, { env })
   // Each start, resume or /clear is a new session; the dashboard adds up their tokens.
   if (task && sessionId) recordEvent(task.taskDir, 'orchestrator.session', { session: sessionId, file: sessionFile, source })
@@ -44,7 +46,17 @@ export function orchestratorPrompt({ cwd, env = process.env }) {
   if (config.mode !== 'auto' && !task) return null
   const prompt = readFileSync(join(pluginRoot, 'prompts', 'orchestrator.md'), 'utf8')
   const bound = task
-    ? `\n\n## This session\n\nYou are running task \`${task.slug}\` (phase: ${readState(task.taskDir).phase}). Run \`enki resume ${task.slug}\` before anything else, and continue from the recorded phase.\n`
+    ? `\n\n## This session\n\nYou are running task \`${task.slug}\` (phase: ${readState(task.taskDir).phase}). Before you go on with it, load it once in this conversation with \`enki resume ${task.slug}\` and continue from the recorded phase. If the user asks for something else, do that instead.\n`
     : ''
-  return prompt + bound
+  return prompt + projectRules(config.policy) + bound
+}
+
+/** The project's own policy, in words: agents are held to it, the orchestrator is only told. */
+function projectRules({ protected: paths = [], secrets = [], bash = [] } = {}) {
+  const rules = [
+    ...bash.map(rule => rule.reason),
+    ...(paths.length ? [`Protected files: ${paths.join(', ')}`] : []),
+    ...(secrets.length ? [`Secrets: ${secrets.join(', ')}`] : []),
+  ]
+  return rules.length ? `\n\n## This project's rules\n\nAgents are held to these. Keep to them too, unless the user asks otherwise:\n\n${rules.map(rule => `- ${rule}`).join('\n')}\n` : ''
 }

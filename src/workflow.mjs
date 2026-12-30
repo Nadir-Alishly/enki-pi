@@ -745,14 +745,37 @@ export function routeOutcome(run, workflow, id, outcome, { report = null, byUser
   return { to: targets, handedOff: false, reason: null, stop: false }
 }
 
-/** A step goes to the orchestrator instead of on: the call that returns, with enki resume. */
-export function handOffStep(run, workflow, id, outcome, reason) {
+/**
+ * Takes back a step's last outcome, so another can take its place: the work it sent is withdrawn.
+ * Returns why it can't, or null. It can't once a step it went to has started on it.
+ */
+export function undoOutcome(run, workflow, id) {
+  const step = run.steps[id]
+  const edge = edgeFor(workflow, id, step.outcome)
+  const targets = edge ? targetsOf(edge).filter(target => target !== 'end') : []
+  const sent = target => run.steps[target].inputs.findLastIndex(input => input.from === id && input.outcome === step.outcome)
+  const started = targets.filter(target => sent(target) === -1)
+  if (started.length > 0) return `${started.join(' and ')} already started on ${id}'s "${step.outcome}"`
+  for (const target of targets) {
+    const other = run.steps[target]
+    other.inputs.splice(sent(target), 1)
+    if (other.inputs.length > 0) continue
+    other.pending = false
+    if (other.status === 'queued') other.status = 'idle'
+  }
+  if (edge) run.edges[`${id}:${edge.on}`] -= 1
+  if (edge && targetsOf(edge).includes('end')) run.endReached = false
+  return null
+}
+
+/** A step goes to the orchestrator instead of on: the call that returns, with enki resume. `counted` is whether it uses up a hand-off. */
+export function handOffStep(run, workflow, id, outcome, reason, { counted = true } = {}) {
   const step = run.steps[id]
   const node = workflow.nodes.find(item => item.id === id)
   step.outcome = outcome
   step.status = 'handed-off'
   step.reason = reason
-  step.handoffs += 1
+  if (counted) step.handoffs += 1
   const limit = node?.handoffs ?? DEFAULT_HANDOFFS
   return { to: ['orchestrator'], handedOff: true, reason, stop: step.handoffs > limit }
 }

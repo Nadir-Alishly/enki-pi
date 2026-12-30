@@ -139,4 +139,17 @@ export async function stopDashboard() {
   return 'The dashboard stopped.'
 }
 
+/** A page's address with a code that unlocks the browser opening it: good once, for a minute. Without one, the page is view-only. */
+export async function unlockLink(url) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${dashboardPort()}/api/unlock-code`, { method: 'POST', headers: { 'x-enki-token': readInfo()?.token ?? '', host: `localhost:${dashboardPort()}` }, signal: AbortSignal.timeout(2000) })
+    const { code } = await response.json()
+    if (!code) return url
+    const [base, page = '/'] = url.split('#')
+    return `${base}#/unlock/${code}${page}`
+  } catch {
+    return url
+  }
+}
+
 export const hasDashboardInfo = () => existsSync(infoPath())

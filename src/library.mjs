@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { configPath } from './config.mjs'
-import { agentsDir, agentWarnings, libraryDir, loadRoles, roleProblems, typeOf } from './agents.mjs'
+import { agentsDir, agentWarnings, libraryDir, loadRoles, roleProblems, toolWords, typeOf } from './agents.mjs'
 import { pluginRoot } from './paths.mjs'
 import { availableSkills } from './skills.mjs'
 import { writeJsonAtomic } from './state.mjs'
@@ -158,6 +158,7 @@ export function agentMeta(role) {
     ...(role.effort ? { effort: role.effort } : {}),
     ...(role.timeout ? { timeout: role.timeout } : {}),
     ...(role.skills?.length ? { skills: role.skills } : {}),
+    ...(role.tools ? { tools: role.tools } : {}),
   }
 }
 
@@ -285,6 +286,7 @@ export function showAgentText(root, id) {
   return [
     `${role.name} (${role.id}, ${role.source === 'builtin' ? 'enki\'s own' : 'your library'})`,
     `May: ${capabilityWords(role.capabilities)}`,
+    `Tools: ${toolWords(role)}`,
     `Outcomes: ${role.outcomes.map(outcome => `${outcome.id}${outcome.description ? ` (${outcome.description})` : ''}`).join('; ')}`,
     `Runs on: ${[role.model ?? 'your chat model', role.effort ?? 'high effort'].join(', ')}${role.skills?.length ? `, with ${role.skills.join(', ')}` : ''}`,
     `Used by: ${used.map(item => `${item.id} (${item.steps.join(', ')})`).join('; ') || 'no workflow'}`,
@@ -313,7 +315,7 @@ function incomingAgents(root, entries, where) {
     if (known.get(meta.id)?.source === 'builtin') own.push(`${label}: "${meta.id}" is one of enki's own agents, which an import can't replace`)
     else if (known.has(meta.id)) own.push(`${label}: an agent "${meta.id}" is already in your library: remove or rename it first`)
     problems.push(...own)
-    if (own.length === 0) incoming.set(meta.id, { ...meta, instructions, capabilities: { blind: false, browser: false, server: false, specs: false, plans: false, ...meta.capabilities }, source: 'import' })
+    if (own.length === 0) incoming.set(meta.id, { ...meta, instructions, capabilities: { blind: false, browser: false, server: false, specs: false, plans: false, ...meta.capabilities }, uses: toolWords(meta), source: 'import' })
   }
   return { problems, incoming, known }
 }
@@ -354,7 +356,7 @@ export function inspectImport(root, bundle, to = 'library') {
   return { problems, warnings, agents }
 }
 
-const permissionLines = agents => agents.map(agent => `  ${agent.id} (${agent.name}): ${capabilityWords(agent.capabilities)}`)
+const permissionLines = agents => agents.map(agent => `  ${agent.id} (${agent.name}): ${capabilityWords(agent.capabilities)}. ${agent.uses}`)
 
 /** Imports a workflow with its agents, or one agent. Needs the user's approval: `by: 'user'`. */
 export function importText(root, bundle, { to = 'library', by } = {}) {

@@ -5,10 +5,10 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmdirSync, rm
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { isBranchName, ROLES } from './config.mjs'
-import { hasTeam, loadRoles, snapshotTeam, stepCapabilities, teamOf } from './agents.mjs'
-import { APPROVALS, reopenSpec, specReport, stripLoaded, waitingApproval, describeWorkflow, workflowGaps, workflowLine, edgeFor, handOffStep, planCheck, planReport, targetsOf, loadWorkflows, notReady, outcomesOf, phasesOf, readySteps, readWorkflowSnapshot, reopenPlan, resolveWorkflow, resumeStep, routeOutcome, runEnded, startRun, startStep as startRunStep, switchWorkflow, withoutSteps, workflowProblems, writeWorkflowSnapshot, DEFAULT_HANDOFFS, DEFAULT_WORKFLOW, WorkflowError } from './workflow.mjs'
+import { hasTeam, loadRoles, snapshotTeam, stepCapabilities, teamOf, toolFlags } from './agents.mjs'
+import { APPROVALS, reopenSpec, specReport, stripLoaded, waitingApproval, describeWorkflow, workflowGaps, workflowLine, edgeFor, handOffStep, planCheck, planReport, targetsOf, loadWorkflows, notReady, outcomesOf, phasesOf, readySteps, readWorkflowSnapshot, reopenPlan, resolveWorkflow, resumeStep, routeOutcome, runEnded, startRun, startStep as startRunStep, switchWorkflow, undoOutcome, withoutSteps, workflowProblems, writeWorkflowSnapshot, DEFAULT_HANDOFFS, DEFAULT_WORKFLOW, WorkflowError } from './workflow.mjs'
 import { checkoutTaskMemory, finishTaskMemory, loadProjectConfig, loadTaskConfig, memoryMode, MemoryError, memoryRepo, syncMemory, usesRepoMemory } from './memory.mjs'
-import { runChecks, snapshotTree, tracksChanges, treeChanges } from './checks.mjs'
+import { baselineFailures, newFailures, runChecks, snapshotTree, tracksChanges, treeChanges } from './checks.mjs'
 import { checkTaskMaps, hasMap, mapIsEmpty, unmappedNotes } from './map.mjs'
 import * as herdr from './herdr.mjs'
 import * as rpc from './agents-rpc.mjs'
@@ -22,6 +22,7 @@ import { hasPrompt, lastReply } from './transcript.mjs'
 import { allocatePorts, releasePorts } from './ports.mjs'
 import { commitMessage, createWorktrees, finishWorktrees, git, installDependencies, worktreesDir, WorktreeError, writeEnvFiles } from './worktrees.mjs'
 import { ensureDashboard } from './dashboard.mjs'
+import { killGroup, startOf, stillRuns } from './processes.mjs'
 import { copyDatabase, DatabaseError, databaseEnv, dropDatabase, fill, planDatabase, taskToken } from './database.mjs'
 import { writeRoleFile, writeRules } from './rules.mjs'
 import { takePendingRequest } from './request.mjs'
@@ -30,7 +31,7 @@ import { createState, enkiHome, listTasks, orchestratorKey, PHASES, readEvents, 
 export const SLUG = /^[a-z][a-z0-9-]{0,22}$/
 // A task's name is its branch: a slug, or folders before it, like fix/login-error. The slug, its last
 // part, names the task folder, its agents and its worktree, where a slash would make folders.
-const TASK_NAME = /^(?:[a-z0-9][a-z0-9-]*\/){0,3}[a-z][a-z0-9-]{0,22}$/
+export const TASK_NAME = /^(?:[a-z0-9][a-z0-9-]*\/){0,3}[a-z][a-z0-9-]{0,22}$/
 
 /** Exit codes the orchestrator can branch on. */
 export const EXIT = { ok: 0, failed: 1, usage: 2, blocked: 3, timeout: 4, busy: 5, stalled: 6 }
@@ -256,10 +257,6 @@ function stepSettings(state, config, step) {
 /** Where a worker's pi session files go: a folder of its own, so its transcript is found without asking herdr. */
 export const sessionDir = (taskDir, role) => join(taskDir, 'sessions', role)
 
-// Every built-in tool: what a role may do with them is the policy's call. Naming them also keeps the orchestrator's enki_* tools from a worker.
-// codemode runs scripts that call the others in parallel and filter their output; each call a script makes still passes the policy gate on its own.
-const WORKER_TOOLS = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write', 'codemode']
-
 /** The pi command line for a worker (after `pi`), as herdr starts it in a pane. */
 function workerArgs(state, config, role) {
   const { model, thinking } = stepSettings(state, config, role)
@@ -284,7 +281,7 @@ function workerArgs(state, config, role) {
     '--no-approve',
     // The folder's AGENTS.md and CLAUDE.md are for the user's own sessions: a worker's instructions are its role file and the task rules.
     '--no-context-files',
-    '--tools', [...WORKER_TOOLS, ...(browser ? ['mcp__playwright__*'] : [])].join(','),
+    ...toolFlags(teamOf(state)[role], { browser }),
   ]
   if (model) args.push('--model', model)
   if (thinking) args.push('--thinking', thinking)
@@ -386,7 +383,8 @@ export function checkMaps({ root, slug }) {
   return { ok: results.every(result => result.errors.length === 0), lines }
 }
 
-export async function newTask({ root, name, repoNames = [], workflow: workflowId = null, on = null }) {
+/** `request`: the user's words, when the caller has them. Without it, what /enki-task kept is used. */
+export async function newTask({ root, name, repoNames = [], workflow: workflowId = null, on = null, request = null }) {
   requireHerdr()
   if (!TASK_NAME.test(name) || !isBranchName(name)) {
     throw new EnkiError('A task name is kebab-case, at most 23 characters: a lowercase letter, then letters, digits or hyphens, like login-error. It may have folders before it, like fix/login-error or feature/dark-mode.', EXIT.usage)
@@ -500,7 +498,8 @@ export async function newTask({ root, name, repoNames = [], workflow: workflowId
   const state = createState({ taskDir, slug, branch, projectId, projectRoot: root, repos, worktrees, env, team: snapshotTeam(taskDir, chosen.team), workflow: chosen.workflow.id, run: startRun(chosen.workflow), orchestratorPane: orchestratorKey(), continues: continues && { branch: continues.branch, slug: continues.slug ?? null, taskDir: continues.taskDir ?? null } })
   registerProject({ id: projectId, root })
   // /enki-task kept the user's words before the name was known: they become request.md as typed.
-  takePendingRequest(projectId, taskDir)
+  if (request) writeFileSync(join(taskDir, 'request.md'), `# Request\n\n${request.trim()}\n`)
+  else takePendingRequest(projectId, taskDir)
   writeRules(state, config)
   recordEvent(taskDir, 'task.created', { slug, repos: repos.map(repo => repo.name), worktrees: worktrees.map(tree => ({ path: tree.path, branch: tree.branch, base: tree.base, continued: Boolean(tree.continued) })), continues: state.continues, ports, memory: memoryNotes })
   // The orchestrator's own pi session (its bash tool exposes it), so the dashboard can count its tokens too.
@@ -528,14 +527,25 @@ function requireTask(root, slug) {
   return task
 }
 
+const STOPPED = 'The user stopped this task on the dashboard. Nothing in it starts until they resume it, there or with enki resume.'
+const refuseStopped = task => {
+  if (task.paused) throw new EnkiError(STOPPED, EXIT.blocked)
+}
+/** For a command that was waiting when the user stopped the task: what ended then hasn't finished, so nothing is recorded. */
+const cutOff = taskDir => (readState(taskDir).paused ? { exitCode: EXIT.blocked, status: 'stopped', output: STOPPED } : null)
+
+const cantRun = task =>
+  `The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nDon't fix the plan yourself. Tell the user, and with their words send it back to the planner: enki outcome approval change-plan --by user --note "<their words>"`
+
 export async function teamStart({ root, slug }) {
   requireHerdr()
   let task = requireTask(root, slug)
+  refuseStopped(task)
   if (!task.approved) {
     throw new EnkiError(`The plan isn't approved (phase: ${task.phase}). Present it with enki_present first. Coder, tester and reviewer can't start until then.`)
   }
   if (task.workflowProblems?.length) {
-    throw new EnkiError(`The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`)
+    throw new EnkiError(cantRun(task))
   }
   const config = loadTaskConfig(task)
   // repo.json may have changed on the task's branch since the task began, for instance with the server's url.
@@ -592,7 +602,11 @@ export async function teamStart({ root, slug }) {
   updateState(task.taskDir, current => {
     current.treeSnapshot ??= snapshotTree(current.repos)
   })
-  return { roles, started }
+  // Fine for a command-line project, and a wasted visit for one with pages: only somebody who knows the project can tell.
+  const notes = needsBrowser && !task.repos.some(repo => repo.url)
+    ? [`No repo in this task has a url, so ${roles.filter(id => team[id].capabilities.browser).join(' and ')} gets no browser and enki server starts nothing. If the project has pages to check, add url and devServer.start to its repo.json (enki status gives the path) and run enki team start again before you brief it.`]
+    : []
+  return { roles, started, notes }
 }
 
 /** Does the repo have any code yet? A new project's first task starts with nothing to install from. */
@@ -748,7 +762,7 @@ function outcomeLines(state, role) {
   const outcomes = teamOf(state)[role]?.outcomes ?? []
   if (outcomes.length === 0) return []
   return [
-    '5. Before your reply, report how it went by running exactly one of these:',
+    '4. Once the report is written, report how it went by running exactly one of these:',
     ...outcomes.map(outcome => `   enki report ${outcome.id}${outcome.description ? `  (${outcome.description})` : ''}`),
   ]
 }
@@ -794,7 +808,7 @@ function revisitLines(state, role, revisit) {
       return lines
     }
     const criteria = [...new Set(said.flat())].sort((a, b) => a - b)
-    lines.push(`Since your last visit, the coder changed what affects ${criteria.map(n => `AC ${n}`).join(', ')}. Re-check only those, and what failed in your previous report. Carry the rest forward from that report as passed.`)
+    lines.push(`Since your last visit, the coder changed what affects ${criteria.map(n => `AC ${n}`).join(', ')}. Re-check only those, and what failed or wasn't checked in your previous report. Carry every other result forward as that report gave it.`)
     return lines
   }
   if (revisit.changes.length === 0) {
@@ -811,16 +825,20 @@ function writeEnvelope(state, role, briefPath, report, inputs = [], revisit = nu
     current.seq += 1
   }).seq
   const dir = join(state.taskDir, 'briefs')
+  const scratch = join(state.taskDir, `${role}-scratch`)
   mkdirSync(dir, { recursive: true })
+  mkdirSync(scratch, { recursive: true })
   const path = join(dir, `${String(seq).padStart(3, '0')}-${role}.prompt.md`)
+  const outcomes = outcomeLines(state, role)
   writeFileSync(
     path,
     [
       `1. Read the task rules: ${join(state.taskDir, 'rules.md')}`,
-      `2. Read your brief and do the work: ${resolve(briefPath)}`,
+      `2. Read your brief, and what this file adds below, and do the work: ${resolve(briefPath)}`,
       `3. Write your full report to: ${join(state.taskDir, report)}`,
-      '4. Reply in the terminal with at most 15 lines: status, key results, blockers and the report path.',
-      ...outcomeLines(state, role),
+      `Your scratch folder, for temporary files, copies and logs: ${scratch}`,
+      ...outcomes,
+      `${outcomes.length ? 5 : 4}. Reply in the terminal with at most 15 lines: status, key results, what you couldn't check, blockers and the report path.`,
       ...inputLines(state, role, inputs),
       ...revisitLines(state, role, revisit),
       ...workflowLines(state, role),
@@ -846,6 +864,7 @@ async function finishWait(state, role, name, timeout, tail) {
   try {
     status = await agents.waitForAgent(name, SETTLED, timeout)
   } catch (error) {
+    if (cutOff(state.taskDir)) return cutOff(state.taskDir)
     if (error.code !== 'timeout') throw error
     const agent = await agents.getAgent(name)
     const screen = await agents.readAgent(name, 30).catch(() => '')
@@ -853,15 +872,32 @@ async function finishWait(state, role, name, timeout, tail) {
     return {
       exitCode: EXIT.timeout,
       status: agent?.agent_status ?? 'gone',
-      output: `${name} is still ${agent?.agent_status ?? 'gone'} after ${timeout} ms. If it's progressing, run: enki wait ${role}. If it's stuck, tell the user what you see. Don't resubmit.\n\n--- screen ---\n${screen.trimEnd()}`,
+      output: `${name} is ${agent?.agent_status ?? 'gone'}, and has shown no sign of life for ${timeout} ms. To give it longer, run: enki wait ${role}. If it's stuck, tell the user what you see. Don't resubmit.\n\n--- screen ---\n${screen.trimEnd()}`,
     }
   }
+  if (cutOff(state.taskDir)) return cutOff(state.taskDir)
   if (status === 'blocked') return blockedResult(state, role, name)
   const failed = (await agents.getAgent(name))?.error
-  if (failed) {
+  // One that reported its outcome had finished its work: losing the connection after that changes nothing.
+  if (failed && !readState(state.taskDir).run?.steps[role]?.reported) {
     recordEvent(state.taskDir, 'agent.failed', { role, name, error: failed })
-    return { exitCode: EXIT.failed, status: 'failed', output: `${name}'s model request failed: ${failed}\nCheck its model and login in pi, then send it the brief again.` }
+    updateState(state.taskDir, current => unstartStep(current, role))
+    return { exitCode: EXIT.failed, status: 'failed', output: `${name}'s model request failed: ${failed}\nThe step is back as it was. Check its model and login in pi, then send it the brief again: enki ask ${role} <brief>` }
   }
+  return collect(state, role, name, status, tail)
+}
+
+/** Puts a step back as it was before its brief went out, with what has arrived for it since. */
+function unstartStep(current, role) {
+  const started = current.run?.steps[role]
+  if (started?.status !== 'running') return
+  // From before enki kept this for a test run: it only has to be able to start again.
+  if (!started.before) return void (started.status = 'queued')
+  current.run.steps[role] = { ...started.before, inputs: [...started.before.inputs, ...started.inputs], pending: started.before.pending || started.pending }
+}
+
+/** A finished agent's result: its outcome sent on through the workflow, and its reply. */
+async function collect(state, role, name, status, tail) {
   recordEvent(state.taskDir, 'agent.finished', { role, name, status })
   const settled = settleStep(state.taskDir, role)
   finishStep(state.taskDir, role, settled?.handedOff ? 'failed' : 'done')
@@ -878,7 +914,7 @@ async function finishWait(state, role, name, timeout, tail) {
  * A finished step's outcome, routed through the workflow: what it reported, else `error`. Done once
  * per visit, so waiting again changes nothing. Intake steps only have their outcome recorded.
  */
-function settleStep(taskDir, id, { outcome: given = null, byUser = false, note = null, report: givenReport = null } = {}) {
+function settleStep(taskDir, id, { outcome: given = null, byUser = false, note = null, report: givenReport = null, handOff = null } = {}) {
   let result = null
   let outcome = null
   let report = null
@@ -909,7 +945,8 @@ function settleStep(taskDir, id, { outcome: given = null, byUser = false, note =
         return
       }
     }
-    result = routeOutcome(current.run, workflow, id, outcome, { report, byUser, note })
+    delete step.before
+    result = handOff ? handOffStep(current.run, workflow, id, outcome, handOff, { counted: false }) : routeOutcome(current.run, workflow, id, outcome, { report, byUser, note })
     // What a code step says it affected, for the blind steps' next visits.
     if (writesCode({ capabilities: stepCapabilities(current, id) }) && !result.handedOff) {
       const path = report ? join(taskDir, report) : null
@@ -949,13 +986,15 @@ function routingText(task, id, outcome, result) {
     const why = outcome === 'error' && !task.run.steps[id].reported ? `${id} finished without reporting an outcome (enki report), so enki counts it as an error` : `${id} reported "${outcome}"`
     lines.push(`Outcome: ${outcome}. ${why}, and the workflow hands it to you (${result.reason}).`)
     if (result.stop) {
-      lines.push(`${id} has been handed to you ${task.run.steps[id].handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide (enki outcome ${id} <outcome> --by user, or enki phase done --abandon).`)
+      lines.push(`${id} has been handed to you ${task.run.steps[id].handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide (enki resume ${id} --by user to send it back, enki outcome ${id} <outcome> --by user to move on, or enki phase done --by user to finish the task as it is).`)
     } else if (result.reason.startsWith('limit')) {
-      lines.push(`Only the user can decide how to go on: ask them, then run enki outcome ${id} <outcome> --by user, or stop the task.`)
+      lines.push(`Only the user can decide how to go on: ask them, then run enki outcome ${id} <outcome> --by user, or stop the task. The same outcome (${outcome}) sends the work round once more; another accepts it as it is.`)
     } else if (result.reason.startsWith('the plan can\'t') || result.reason.startsWith('the spec can\'t')) {
       lines.push(`Send it back with what's missing: enki resume ${id} --note "<what to fix>". Don't fix the ${result.reason.startsWith('the spec') ? 'spec' : 'plan'} yourself.`)
     } else if (readWorkflowSnapshot(task.taskDir).nodes.find(node => node.id === id)?.kind === 'verify') {
-      lines.push(`The tests failed, and this workflow sends failing tests nowhere, so the run waits. You can't fix code. If every failure already failed at the baseline: enki resume ${id} --note "known failures", then enki verify ${id} --known-failures. Otherwise tell the user what failed and let them decide: enki outcome ${id} pass --by user to go on anyway, or stop the task.`)
+      lines.push(task.verify?.fresh?.length
+        ? `This workflow sends failing tests nowhere, so the run waits. You can't fix code: tell the user what failed and let them decide: enki outcome ${id} pass --by user to go on anyway, or stop the task.`
+        : `If every failure was there at the baseline, go on with: enki verify ${id} --known-failures (it runs nothing again). Otherwise tell the user what failed and let them decide: enki outcome ${id} fail --by user to have it fixed, where the workflow has a step for that, or enki outcome ${id} pass --by user to go on anyway.`)
     } else if (teamOf(task)[id]?.capabilities.plans || teamOf(task)[id]?.capabilities.specs) {
       lines.push(`${id} has questions only the user can answer: ${join(task.taskDir, task.run.steps[id].report ?? '')}. Ask the user them with enki_question, as written (in the chat if you don't have that tool). Add their answers to request.md in their own words, then: enki resume ${id} --note "answers added to request.md". Don't answer for them.`)
     } else {
@@ -977,7 +1016,7 @@ function routingText(task, id, outcome, result) {
 /** The run in a few lines: what can start now, what's running, what's with the orchestrator. */
 function nextSummary(task) {
   if (!task.run) return ''
-  if (runEnded(task.run)) return 'The workflow has reached its end: write the notes, then load enki-report.'
+  if (runEnded(task.run)) return 'The workflow has reached its end. Load the enki-report skill.'
   const workflow = readWorkflowSnapshot(task.taskDir)
   const ready = readySteps(task.run, workflow)
   const lines = []
@@ -1063,15 +1102,16 @@ export function moveStep({ root, slug, n, status }) {
   return `Step ${n} (${step.owner}: ${step.text}) is now ${status}.`
 }
 
-/** The plan steps a brief is for (one visit does all of them), checked: undefined when it names none. */
+/** The plan steps a brief is for: the ones named, checked, or else all the agent's. Undefined when it has none. */
 function planStepsFor(task, role, given) {
-  const planned = (task.steps ?? []).length > 0
+  // Before the plan there are no steps to name.
+  if ((task.steps ?? []).length === 0) return undefined
   const numbers = given === undefined ? undefined : [...new Set([given].flat())]
   if (numbers === undefined) {
-    const owns = (task.steps ?? []).some(item => item.owner === role)
-    const needed = task.run ? task.approved && owns : !teamOf(task)[role]?.intake
-    if (planned && needed) throw new EnkiError(`Name the plan steps this brief is for: enki ask ${role} <brief> --step N, or --step N,M for several. Steps for the ${role}: ${task.steps.filter(item => item.owner === role).map(item => item.n).join(', ') || 'none'}.`, EXIT.usage)
-    return undefined
+    // One visit does all of an agent's open steps; on a visit after a fix, all it has.
+    const own = task.steps.filter(item => item.owner === role)
+    const open = own.filter(item => item.status !== 'done')
+    return own.length > 0 ? (open.length > 0 ? open : own).map(item => item.n) : undefined
   }
   for (const n of numbers) {
     const found = task.steps?.find(item => item.n === n)
@@ -1096,6 +1136,7 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
   requireHerdr()
   if (!existsSync(briefPath)) throw new EnkiError(`No brief at ${briefPath}.`, EXIT.usage)
   const task = requireTask(root, slug)
+  refuseStopped(task)
   const config = loadTaskConfig(task)
   const entry = teamOf(task)[role]
   if (!entry) {
@@ -1105,7 +1146,7 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
   const graph = Boolean(task.run)
   if (!graph && !entry.intake && !task.approved) throw new EnkiError(`The ${role} can't work until the plan is approved.`)
   if (task.approved && task.workflowProblems?.length) {
-    throw new EnkiError(`The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`)
+    throw new EnkiError(cantRun(task))
   }
   // Whether the workflow has work for it comes first: an agent not yet started may not be needed.
   if (graph) {
@@ -1149,9 +1190,11 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
     // New code or new tests mean the last test result no longer says anything.
     if (entry.capabilities.write !== 'none') current.verify = null
     if (graph) {
-      before = structuredClone(current.run.steps[role])
+      const { before: _, ...now } = structuredClone(current.run.steps[role])
+      before = now
       const earlier = { report: before.report, tree: before.tree, changesSeen: before.changesSeen ?? 0 }
       ;({ visit, inputs } = startRunStep(current.run, role))
+      current.run.steps[role].before = before
       current.run.steps[role].report = report ?? `${role}-r${visit}.md`
       if (tree) {
         if (visit > 1 && earlier.tree) revisit = { visit, report: earlier.report, changes: treeChanges(current.repos, earlier.tree, tree), coder: (current.run.changes ?? []).slice(earlier.changesSeen) }
@@ -1181,10 +1224,7 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
       recordEvent(task.taskDir, 'agent.stalled', { role, name })
       // A prompt the worker never got leaves the step as it was, so it can be sent again.
       if (graph && !/\[Pasted text/.test(screen) && !hasPrompt(readState(task.taskDir).agents?.[role]?.session, envelope)) {
-        updateState(task.taskDir, current => {
-          const started = current.run.steps[role]
-          current.run.steps[role] = { ...before, inputs: [...before.inputs, ...started.inputs], pending: before.pending || started.pending }
-        })
+        updateState(task.taskDir, current => unstartStep(current, role))
         recordEvent(task.taskDir, 'step.unstarted', { step: role, visit })
         return {
           exitCode: EXIT.stalled,
@@ -1205,11 +1245,15 @@ export async function ask({ root, slug, role, briefPath, report, step, timeout }
 
 export async function wait({ root, slug, role, timeout }) {
   const task = requireTask(root, slug)
+  refuseStopped(task)
   const config = loadTaskConfig(task)
   const name = task.agents[role]?.name
   if (!name) throw new EnkiError(`The ${role} isn't started.`)
   const limit = timeout ?? timeoutFor(config, task, role)
-  if (!useHerdr() && !(await agents.getAgent(name))) throw new EnkiError(`${name} is no longer running (enkid was stopped). Start it again with: enki start ${role}. It carries on in its old conversation.`)
+  const running = useHerdr() || (await agents.getAgent(name))
+  // It can be gone and still have finished: its outcome and its report are on disk.
+  if (!running && task.run?.steps[role]?.reported) return collect(task, role, name, 'done', 40)
+  if (!running) throw new EnkiError(`${name} is no longer running (enkid was stopped). Start it again with: enki start ${role}. It carries on in its old conversation.`)
   // A prompt may have been answered a moment ago, so wait through it, not on it.
   if ((await agents.getAgent(name))?.agent_status === 'blocked') {
     try {
@@ -1283,6 +1327,7 @@ export async function read({ root, slug, role, lines = 40 }) {
 /** Runs the tests without an agent: no tokens, and a result nobody can misreport. */
 export async function verify({ root, slug, step = null, baseline = false, knownFailures = false, timeout }) {
   const task = requireTask(root, slug)
+  refuseStopped(task)
   const config = loadTaskConfig(task)
   // After approval, a test run is a step of the workflow: it runs when the graph says it's ready.
   let node = null
@@ -1294,6 +1339,7 @@ export async function verify({ root, slug, step = null, baseline = false, knownF
     node = step ?? checks.find(id => !notReady(task.run, workflow, id)) ?? checks[0]
     if (!checks.includes(node)) throw new EnkiError(`"${node}" isn't a verify step. This workflow's: ${checks.join(', ')}`, EXIT.usage)
     const why = notReady(task.run, workflow, node)
+    if (why && knownFailures && task.verify && !task.verify.baseline && !task.verify.passed) return acceptKnownFailures(task, workflow, node)
     if (why) throw new EnkiError(`${why[0].toUpperCase()}${why.slice(1)}. See what's ready with: enki next`, EXIT.busy)
   }
   if (!baseline && task.approved) {
@@ -1304,12 +1350,15 @@ export async function verify({ root, slug, step = null, baseline = false, knownF
   }
   if (node) {
     updateState(task.taskDir, current => {
+      const { before: _, ...before } = structuredClone(current.run.steps[node])
       startRunStep(current.run, node)
+      current.run.steps[node].before = before
     })
     recordEvent(task.taskDir, 'step.started', { step: node })
     markVerifySteps(task.taskDir, node, 'active')
   }
   const container = ensureSandbox(task, config)
+  const started = startOf(process.pid)
   const results = await runChecks({
     repos: task.repos,
     config,
@@ -1318,31 +1367,54 @@ export async function verify({ root, slug, step = null, baseline = false, knownF
     taskDir: task.taskDir,
     label: baseline ? 'baseline' : `r${task.round}`,
     timeout: timeout ?? (baseline ? config.timeouts.baseline : config.timeouts.verify),
+    // Where it runs, so that stopping the task can end it.
+    onStart: group => updateState(task.taskDir, current => {
+      current.testRun = { pid: process.pid, started, group }
+    }),
   })
+  updateState(task.taskDir, current => {
+    current.testRun = null
+  })
+  if (cutOff(task.taskDir)) return cutOff(task.taskDir)
   const failed = results.filter(result => result.code !== 0)
   const passed = failed.length === 0
-  const accepted = !passed && knownFailures && task.baselinePassed === false
-  if (knownFailures && !passed && task.baselinePassed !== false) {
-    throw new EnkiError('These failures are new: the baseline passed, so they can\'t be accepted as known. Send them to the coder.')
-  }
+  const { fresh, unclear } = baseline ? { fresh: [], unclear: [] } : newFailures(results, task.baselineFailures)
+  // Failures that were there before the work aren't the work's: nobody is sent to fix them.
+  const accepted = !baseline && !passed && fresh.length === 0 && (knownFailures || unclear.length === 0)
   updateState(task.taskDir, current => {
-    current.verify = { round: current.round, baseline, passed, accepted, at: new Date().toISOString() }
-    if (baseline) current.baselinePassed = passed
+    current.verify = { round: current.round, baseline, passed, accepted, fresh, at: new Date().toISOString() }
+    if (baseline) Object.assign(current, { baselinePassed: passed, baselineFailures: baselineFailures(results) })
   })
   recordEvent(task.taskDir, 'verify.finished', { round: task.round, baseline, passed, accepted, failed: failed.map(result => result.command) })
   const summary = results.map(result => `${result.code === 0 ? 'ok  ' : 'FAIL'} ${result.repo}: ${result.command}`)
   if (results.length === 0) summary.push('No test, lint or gate commands are configured, so there was nothing to run.')
+  if (accepted) summary.push('Every failure was already there at the baseline, so this counts as passed.')
+  else if (fresh.length > 0) summary.push('', 'New since the baseline:', ...fresh.map(name => `- ${name}`))
   const details = failed.map(result => `\n--- ${result.repo}: ${result.command} (full log: ${result.logPath})\n${result.tail}`)
   const status = passed ? 'passed' : accepted ? 'accepted' : 'failed'
-  const settled = node ? settleStep(task.taskDir, node, { outcome: passed || accepted ? 'pass' : 'fail' }) : null
+  const handOff = !passed && !accepted && fresh.length === 0 ? `${unclear.join(', ')} failed at the baseline too, and doesn't name its failing tests, so enki can't tell if anything new broke` : null
+  const settled = node ? settleStep(task.taskDir, node, { outcome: passed || accepted ? 'pass' : 'fail', handOff }) : null
   if (node) markVerifySteps(task.taskDir, node, passed || accepted ? 'done' : 'failed')
   return { exitCode: passed || accepted ? EXIT.ok : EXIT.failed, status, output: [...summary, ...details, ...(settled ? ['', settled.text] : [])].join('\n') }
+}
+
+/** Counts the last test run as passed, without running it again, when nothing in it is new. */
+function acceptKnownFailures(task, workflow, node) {
+  const { fresh = [] } = task.verify
+  if (fresh.length > 0) throw new EnkiError(`These failures are new since the baseline, so they can't be accepted as known:\n${fresh.map(name => `- ${name}`).join('\n')}\nOnly the user can let them through: enki outcome ${node} pass --by user`)
+  replaceOutcome(task, node, workflow)
+  updateState(task.taskDir, current => {
+    current.verify.accepted = true
+  })
+  const settled = settleStep(task.taskDir, node, { outcome: 'pass' })
+  markVerifySteps(task.taskDir, node, 'done')
+  return { exitCode: EXIT.ok, status: 'accepted', output: `The last test run counts as passed: everything that failed also failed at the baseline.\n\n${settled.text}` }
 }
 
 /** The orchestrator's view of the run: what to brief now, what's running and what's with it. */
 export function next({ root, slug }) {
   const task = requireTask(root, slug)
-  if (task.workflowProblems?.length) return `The approved plan's workflow can't run:\n- ${task.workflowProblems.join('\n- ')}\nRun enki phase planning, fix the plan and present it again.`
+  if (task.approved && task.workflowProblems?.length) return cantRun(task)
   if (!task.run) {
     if (!task.approved) return `This task started before workflows. Before the plan is approved, only these steps can work: ${agentSteps(teamOf(task)).filter(id => teamOf(task)[id].intake).join(', ') || 'none'}.`
     return 'This task was approved before workflows: follow the fixed flow in the execute skill.'
@@ -1394,14 +1466,14 @@ export function reportOutcome({ outcome, env = process.env }) {
 }
 
 /** A handed-off step goes back to work, with the orchestrator's note. The orchestrator may do this alone. */
-export function resumeHandedOff({ root, slug, step, note }) {
+export function resumeHandedOff({ root, slug, step, note, by = null }) {
   const task = requireTask(root, slug)
   if (!task.run) throw new EnkiError('This task has no workflow run.')
   const workflow = readWorkflowSnapshot(task.taskDir)
   const node = workflow.nodes.find(item => item.id === step)
   const own = task.run.steps[step]
-  if (own && own.handoffs > (node?.handoffs ?? DEFAULT_HANDOFFS)) {
-    throw new EnkiError(`${step} has been handed to you ${own.handoffs} times, more than its limit. Stop here: tell the user what's open, and let them decide.`)
+  if (by !== 'user' && own && own.handoffs > (node?.handoffs ?? DEFAULT_HANDOFFS)) {
+    throw new EnkiError(`${step} has been handed to you ${own.handoffs} times, more than its limit. Tell the user what's open. If they want it to go on: enki resume ${step} --by user --note "<their words>"`)
   }
   let problem = null
   const next = updateState(task.taskDir, current => {
@@ -1412,18 +1484,21 @@ export function resumeHandedOff({ root, slug, step, note }) {
   return [`${step} is queued again${note ? ', with your note' : ''}.`, nextSummary(next)].join('\n')
 }
 
-/** The user's decision for a handed-off step: the workflow moves on as if the step had reported it. */
-export function overrideOutcome({ root, slug, step, outcome, by, note = null }) {
+/** The user's decision for a step, whatever state it is in: the workflow moves on as if the step had reported it. */
+export async function overrideOutcome({ root, slug, step, outcome, by, note = null }) {
   if (by !== 'user') throw new EnkiError(`Choosing an outcome for a step is the user's decision. Ask them, then run: enki outcome ${step} ${outcome} --by user`)
   const task = requireTask(root, slug)
   if (!task.run?.steps[step]) throw new EnkiError(`"${step}" isn't a step of this task's workflow.`, EXIT.usage)
   if (APPROVALS.includes(step)) return changeApproval(task, step, outcome, note)
-  if (task.run.steps[step].status !== 'handed-off') throw new EnkiError(`${step} isn't with the orchestrator, so its outcome is its own to report.`)
+  const { status, outcome: last } = task.run.steps[step]
+  if (status === 'running' && (await isWorking(task, step))) throw new EnkiError(`${step} is still working. Wait for it with enki wait ${step}, then record the user's decision.`, EXIT.busy)
+  if (status === 'idle' && !last) throw new EnkiError(`Nothing has sent work to ${step} yet, so there is nothing to decide.`)
   const workflow = readWorkflowSnapshot(task.taskDir)
   const node = workflow.nodes.find(item => item.id === step)
   const allowed = node.kind ? outcomesOf(node, new Map()) : (teamOf(task)[step]?.outcomes ?? []).map(item => item.id)
   if (!allowed.includes(outcome)) throw new EnkiError(`"${outcome}" isn't an outcome of ${step}: ${allowed.join(', ')}`, EXIT.usage)
   if (!edgeFor(workflow, step, outcome)) throw new EnkiError(`${step}'s "${outcome}" leads nowhere in this workflow, so it would only come back to you.`)
+  replaceOutcome(task, step, workflow)
   recordEvent(task.taskDir, 'step.overridden', { step, outcome, by: 'user', note })
   const settled = settleStep(task.taskDir, step, { outcome, byUser: true, note })
   // The work moves on, so the plan steps its hand-off marked failed are done, as if it had reported this.
@@ -1435,6 +1510,17 @@ export function overrideOutcome({ root, slug, step, outcome, by, note = null }) 
 }
 
 /** Tasks that started before specs have no Spec approval: this enki can't take one through planning. */
+/** Makes way for another outcome: takes back the one a step already reported, or the work it was about to do. */
+function replaceOutcome(task, id, workflow) {
+  let problem = null
+  updateState(task.taskDir, current => {
+    const step = current.run.steps[id]
+    if (step.status === 'idle') problem = undoOutcome(current.run, workflow, id)
+    if (step.status === 'queued') Object.assign(step, { inputs: [], pending: false })
+  })
+  if (problem) throw new EnkiError(`Too late to change that: ${problem}. Let it finish, then decide on what it reports.`)
+}
+
 function requireSpecWorkflow(task, workflow) {
   if (task.approved || task.phase === 'done' || workflow.nodes.some(node => node.kind === 'spec-approval')) return
   throw new EnkiError(`Task ${task.slug} started before specs, and its plan isn't approved yet, so it can't go on. Abandon it (enki phase done --abandon) and start it again.`)
@@ -1669,7 +1755,7 @@ const NEXT_STEP = {
   testing: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
   review: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
   fixing: 'The workflow is running: enki next says what to brief. Skill: enki-execute',
-  notes: 'Update the repo notes. Skill: enki-report',
+  notes: 'Update each repo\'s map, or its notes. Skill: enki-report',
   reporting: 'Write report.md. Skill: enki-report',
   done: 'Finished.',
 }
@@ -1702,6 +1788,76 @@ export async function status({ root, slug }) {
   ].join('\n')
 }
 
+/** Ends a test run that is under way: `enki verify` first, or it would record how its tests ended. */
+function endTests({ testRun }) {
+  // shortcut: in a Docker sandbox this ends the wait for the tests, not the tests: they run out inside the container.
+  if (!stillRuns(testRun)) return
+  process.kill(testRun.pid, 'SIGKILL')
+  killGroup(testRun.group)
+}
+
+/**
+ * The user stops a task from the dashboard: its orchestrator, its agents and a test run end where they are. The files
+ * and the conversations stay, and so does the dev server. Nothing counts as finished or failed by it.
+ */
+export async function pause({ root, slug }) {
+  const task = requireTask(root, slug)
+  if (task.phase === 'done') throw new EnkiError(`Task ${task.slug} is finished.`)
+  // Said first: what ends from here on was cut off.
+  updateState(task.taskDir, current => {
+    current.paused ??= { at: new Date().toISOString() }
+  })
+  if (!task.paused) recordEvent(task.taskDir, 'task.paused')
+  // The orchestrator before the agents: it could still start one.
+  await rpc.haltChat(task.taskDir)
+  endTests(readState(task.taskDir))
+  const names = Object.values(task.agents ?? {}).map(agent => agent.name)
+  await Promise.all(names.map(async name => {
+    if ((await rpc.getAgent(name))?.agent_status === 'working') await rpc.abortAgent(name)
+  }))
+}
+
+/**
+ * The task goes on, after the user stopped it or its processes were lost. With `carryOn` each agent that was cut off goes
+ * on where it was; without, its step is queued again, for the orchestrator to brief with what the user has said since.
+ * Returns { wait, queued, problems }: the steps to wait for, those to start again, and why one couldn't go on.
+ */
+export async function unpause({ root, slug, carryOn = false }) {
+  const task = requireTask(root, slug)
+  if (task.phase === 'done') throw new EnkiError(`Task ${task.slug} is finished.`)
+  const result = { wait: [], queued: [], problems: [] }
+  const requeue = id => {
+    updateState(task.taskDir, current => unstartStep(current, id))
+    result.queued.push(id)
+  }
+  // Its orchestrator may have died with the tests still running: nobody would hear how they went.
+  endTests(task)
+  const running = Object.entries(task.run?.steps ?? {}).filter(([, step]) => step.status === 'running')
+  await Promise.all(running.map(async ([id, step]) => {
+    const name = task.agents[id]?.name
+    if (!name) return requeue(id) // A test run.
+    const agent = await rpc.getAgent(name)
+    // It reported before it was cut off, or never was: its result only has to be fetched.
+    if (step.reported || agent?.agent_status === 'working') return result.wait.push(id)
+    if (!carryOn) return requeue(id)
+    try {
+      if (!agent) await startRole(task.taskDir, id)
+      const envelope = readEvents(task.taskDir).findLast(event => event.type === 'agent.asked' && event.data.role === id)?.data.envelope
+      await rpc.submitPrompt(name, `You were interrupted, and go on now. Carry on where you were with ${envelope}. What you did so far stands, but check it: an edit or a command may have been cut off halfway, and files may have changed since.`)
+      result.wait.push(id)
+    } catch (error) {
+      result.problems.push(`${id}: ${error.message.split('\n')[0]}`)
+      requeue(id)
+    }
+  }))
+  updateState(task.taskDir, current => {
+    current.paused = null
+    current.testRun = null
+  })
+  recordEvent(task.taskDir, 'task.resumed', { wait: result.wait, queued: result.queued })
+  return result
+}
+
 /** Binds a task to this pane and reports where to continue. It never restarts finished work. */
 export async function resume({ root, slug }) {
   const task = resolveTask(root, { slug })
@@ -1713,7 +1869,10 @@ export async function resume({ root, slug }) {
       current.orchestratorPane = pane
     })
     recordEvent(task.taskDir, 'task.rebound', { from: previous, to: pane })
+    // One orchestrator per task: the dashboard's leaves when another session takes over.
+    if (task.chat && task.chat.session !== pane) await rpc.stopChat(task.taskDir)
   }
+  const cut = task.paused ? (await unpause({ root, slug })).queued : []
   // enkid (and its workers) may have been lost since the task last ran: bring back the workers the task had, in their old conversations.
   const revived = []
   if (!useHerdr() && task.phase !== 'done') {
@@ -1727,10 +1886,10 @@ export async function resume({ root, slug }) {
       }
     }
   }
-  return [await status({ root, slug }), ...(revived.length ? [`Started again: ${revived.join(', ')}`] : []), `Plan: ${join(task.taskDir, task.approved ? 'approved-plan.md' : 'plan.md')}`].join('\n')
+  return [await status({ root, slug }), ...(revived.length ? [`Started again: ${revived.join(', ')}`] : []), ...(cut.length ? [`Cut off when the user stopped the task, and ready again: ${cut.join(', ')}. Brief each with what changes, or to carry on where it was.`] : []), `Plan: ${join(task.taskDir, task.approved ? 'approved-plan.md' : 'plan.md')}`].join('\n')
 }
 
-export async function setPhase({ root, slug, phase, abandon = false }) {
+export async function setPhase({ root, slug, phase, abandon = false, by = null }) {
   if (!PHASES.includes(phase)) throw new EnkiError(`Unknown phase. Use one of: ${PHASES.join(', ')}`, EXIT.usage)
   if (phase === 'approved') throw new EnkiError('Only the user can approve a plan, through enki_present.')
   const task = requireTask(root, slug)
@@ -1751,7 +1910,8 @@ export async function setPhase({ root, slug, phase, abandon = false }) {
   if (abandon && phase !== 'done') throw new EnkiError('--abandon only works with: enki phase done --abandon', EXIT.usage)
   if (!abandon && PHASES.indexOf(phase) >= PHASES.indexOf('notes')) {
     const missing = missingChecks(task)
-    if (missing.length > 0) throw new EnkiError(`This task can't finish yet. Still needed: ${missing.join('; ')}.`)
+    if (missing.length > 0 && by !== 'user') throw new EnkiError(`This task can't finish yet. Still needed: ${missing.join('; ')}. If the user wants it finished as it is: enki phase ${phase} --by user`)
+    if (missing.length > 0) recordEvent(task.taskDir, 'task.finished_early', { missing })
   }
   // Leaving the notes step: the maps it updated have to hold together.
   const warnings = !abandon && PHASES.indexOf(phase) > PHASES.indexOf('notes') ? mapCheck(task) : []
@@ -1871,8 +2031,9 @@ export const readApprovedScope = plan => ({
   skip: (/^\W*Skip:\s*(.+)$/im.exec(plan)?.[1] ?? '').split(/[\s,]+/).map(item => item.toLowerCase().replace(/[^a-z0-9-]/g, '')).filter(Boolean),
   database: /^\W*Database:\W*(copy|shared|none)\b/im.exec(plan)?.[1].toLowerCase() ?? null,
   scope: [...plan.matchAll(/^\W*Scope:\s*([a-z-]+)/gim)].map(match => match[1].toLowerCase()),
-  tests: !/^\W*Tests:\W*none\b/im.test(plan),
-  qa: !/^\W*QA:\W*none\b/im.test(plan),
+  // The whole line, so a planner bullet like "Tests: none automated beyond..." isn't an opt-out.
+  tests: !/^\W*Tests:[^\w\n]*none[^\w\n]*$/im.test(plan),
+  qa: !/^\W*QA:[^\w\n]*none[^\w\n]*$/im.test(plan),
 })
 
 /**
@@ -2060,6 +2221,9 @@ export function initProject(root) {
   write('config.json', `${JSON.stringify({ id: randomBytes(6).toString('hex'), ...INIT_CONFIG }, null, 2)}\n`)
   write('.gitignore', 'tasks/\nworktrees/\n')
   write('playbook.md', readFileSync(join(pluginRoot, 'templates', 'playbook.md'), 'utf8'))
+  // Known to the dashboard from now on, so its first task can start there.
+  const { id } = JSON.parse(readFileSync(join(enki, 'config.json'), 'utf8'))
+  if (id) registerProject({ id, root })
   return created
 }
 

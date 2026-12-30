@@ -37,9 +37,9 @@ The orchestrator drives the `enki` CLI. The extension puts it on the `PATH` of p
 | `workflow` | `full` | The workflow new tasks run. See [Agents and workflows](agents-and-workflows.md) |
 | `permissionMode` | `auto` | Not used with pi: workers never wait on a prompt |
 | `sandbox` | `{ "mode": "off" }` | `"docker"` runs each task's workers, tests and dev server in one container. See [Sandbox](#sandbox) |
-| `timeouts` | 15 to 30 minutes, 2 for server start | Milliseconds per step |
+| `timeouts` | 15 to 30 minutes, 2 for server start | Milliseconds. For an agent, how long it may show no sign of life; for a command or the server, how long it may take |
 | `database` | | `copy`, `drop` and `env` for per-task databases, `default` (`copy`, `shared` or `none`) for plans without a Database line, and `enabled` (`false` stops copying) |
-| `policy` | | `secrets` and `protected` globs, and `bash` rules with `pattern` and `reason`. These can only add restrictions |
+| `policy` | | `secrets` and `protected` globs, and `bash` rules with `pattern` and `reason`. These can only add restrictions, for agents. The orchestrator is told them, and may do otherwise if you ask |
 
 Also in `.enki-pi/`:
 
@@ -64,6 +64,7 @@ With `"sandbox": { "mode": "docker" }`, each task gets one container, and everyt
 - **What it can write:** the task's worktrees and its task folder, at the same paths as on the host. A repo's `.git` is read-only, except the worktree's own folder in it. Linked folders such as `node_modules` and the Enki package are read-only. The root filesystem is read-only too, so a write anywhere else fails. Your home folder, `~/.pi` and `~/.ssh` aren't mounted.
 - **What it can reach:** the container sits on an internal network whose only way out is a proxy that allows model providers, package registries and the hosts in `sandbox.allow` (for instance `"git.example.com"` or `"*.corp.example"`). Everything else is refused.
 - **Credentials:** provider API keys that are set on the host (`ANTHROPIC_API_KEY` and the like, plus any names in `sandbox.env`) are passed in. A command in the container could read them, but the proxy limits where they can be sent. `sandbox.authFile: true` also copies pi's `auth.json`; an OAuth login refreshed in the container is not refreshed on the host, so prefer API keys.
+- **MCP servers:** your `mcp.json` stays on the host, so an agent in the container has none of your MCP servers, whatever its tools say.
 - **Image:** enki builds `enki-sandbox` (Node, git, ripgrep, the same pi version as the host) once. A project adds its toolchain in `.enki-pi/sandbox.Dockerfile`, starting `FROM enki-sandbox`; it is rebuilt when the file changes.
 - **Dev server:** its port is published to `127.0.0.1` for you and the dashboard, and the server is told `HOST=0.0.0.0`. A server that ignores `HOST` and listens only on loopback can't be reached from outside.
 - **Lifecycle:** `enki task new` makes the container, `enki resume` starts it again if it stopped, and finishing or abandoning the task removes it, its proxy and its network.

@@ -1,5 +1,5 @@
 // Agents: what a workflow step runs. Each is a folder holding agent.json (what enki enforces:
-// type, capabilities, declared outcomes, and the defaults: model, effort, timeout, skills) and
+// type, capabilities, tools, declared outcomes, and the defaults: model, effort, timeout, skills) and
 // AGENT.md (its instructions). They come from enki's own and the user's library, never a project:
 // a project tunes an agent on its workflow's steps. Folders from before the rename (role.json and
 // SKILL.md, ~/.enki-pi/library/roles) still load. Internally the code still says "role" in places.
@@ -20,9 +20,40 @@ export const RESERVED_IDS = new Set(['orchestrator', 'start', 'spec-approval', '
 export const ROLE_ID = /^[a-z][a-z0-9-]{0,30}$/
 const OUTCOME_ID = /^[a-z][a-z0-9-]{0,30}$/
 // color and pattern came from before types: still read, never used.
-const ROLE_KEYS = new Set(['id', 'name', 'type', 'color', 'pattern', 'capabilities', 'outcomes', 'model', 'effort', 'thinking', 'timeout', 'skills'])
+const ROLE_KEYS = new Set(['id', 'name', 'type', 'color', 'pattern', 'capabilities', 'outcomes', 'model', 'effort', 'thinking', 'timeout', 'skills', 'tools'])
 const CAPABILITY_KEYS = new Set(['write', 'blind', 'browser', 'server', 'specs', 'plans'])
 const FLAGS = ['blind', 'browser', 'server', 'specs', 'plans']
+
+/**
+ * pi's own tools, on for every agent that doesn't choose. What each may do with them is the policy's call, and naming them
+ * keeps the orchestrator's enki_* tools from a worker. codemode runs scripts that call the others: each call still passes the policy gate.
+ */
+export const WORKER_TOOLS = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write', 'codemode']
+/** No agent works without these: it reads its brief, writes its report, and runs `enki report`. */
+export const CORE_TOOLS = ['read', 'bash', 'write']
+const ALL_MCP = 'mcp__*'
+const TOOL_ENTRY = /^(?:(?!enki_)\w[\w-]*|mcp__[\w-]*\*)$/
+const isMcp = name => name.startsWith('mcp__')
+
+export const isToolList = value => Array.isArray(value) && value.every(name => typeof name === 'string' && TOOL_ENTRY.test(name))
+
+/** The tools an agent may use: its own list, or pi's own plus every MCP server. One with a browser keeps to its browser. */
+export const toolsOf = agent => agent.tools ?? [...WORKER_TOOLS, ...(agent.capabilities?.browser ? [] : [ALL_MCP])]
+
+/** What it uses beyond pi's own tools, in a sentence. */
+export function toolWords(agent) {
+  const more = toolsOf(agent).filter(name => !WORKER_TOOLS.includes(name))
+  return more.includes(ALL_MCP) ? 'Uses every MCP server' : more.length ? `Uses ${more.join(', ')}` : 'Uses only pi\'s own tools'
+}
+
+/** pi's flags for those tools. pi drops the rest for the whole session, for codemode's scripts too. */
+export function toolFlags(agent, { browser = false } = {}) {
+  let names = [...new Set([...toolsOf(agent), ...CORE_TOOLS])]
+  // pi keeps every MCP server as long as no entry names one: that is what "every server" means here.
+  if (!browser && names.includes(ALL_MCP)) return ['--tools', names.filter(name => !isMcp(name)).join(',')]
+  if (browser) names = [...names, 'mcp__playwright__*']
+  return ['--tools', names.join(','), ...(names.some(isMcp) ? [] : ['--no-mcp'])]
+}
 
 /** What kind of agent it is. The type decides how it looks, and the project's charts count by it. */
 export const AGENT_TYPES = {
@@ -105,6 +136,7 @@ export function roleProblems(raw) {
   for (const key of ['effort', 'thinking']) if (raw[key] !== undefined && !EFFORTS.includes(raw[key])) problems.push(`${key}: one of ${EFFORTS.join(', ')}`)
   if (raw.timeout !== undefined && !(Number.isInteger(raw.timeout) && raw.timeout > 0)) problems.push('timeout: milliseconds, more than 0')
   if (raw.skills !== undefined && !(Array.isArray(raw.skills) && raw.skills.every(name => typeof name === 'string' && SKILL_NAME.test(name)))) problems.push('skills: a list of skill names, like "design:ux-copy"')
+  if (raw.tools !== undefined && !isToolList(raw.tools)) problems.push('tools: a list of pi tool names, like "grep" or "mcp__figma__*"')
   return problems
 }
 
@@ -119,6 +151,7 @@ export function agentWarnings(raw) {
   if (caps.blind && ['code', 'all'].includes(caps.write)) warnings.push('it is blind but writes code: it can\'t see the code it changes')
   if (caps.blind && caps.plans) warnings.push('it is blind but plans: it can\'t see the code it plans for')
   if (caps.blind && caps.specs) warnings.push('it is blind but writes the spec: it can\'t check the spec against the code')
+  if (isToolList(raw?.tools) && raw.tools.some(isMcp) && !raw.tools.some(name => ['codemode', 'tool_search'].includes(name))) warnings.push('it has MCP tools but neither codemode nor tool_search: pi reaches most MCP tools only through one of them')
   if ((raw?.outcomes ?? []).some(outcome => !outcome?.description)) warnings.push('an outcome has no description: the agent is told only its name')
   return warnings
 }
@@ -177,27 +210,29 @@ export function roleSources() {
 /** A project folder of agents from before agents moved to the library only. */
 export const projectAgentsDir = root => (root ? join(root, '.enki-pi', 'roles') : null)
 
-// Enki's own agents can't be edited, but the user picks what each runs on: { "<agent>": "<provider>/<model>" }.
-const modelsFile = () => join(enkiHome(), 'models.json')
-function agentModels() {
+// Enki's own agents can't be edited, but the user picks what each runs on and which tools it has:
+// models.json is { "<agent>": "<provider>/<model>" }, tools.json { "<agent>": ["<tool>"] }.
+const picksFile = kind => join(enkiHome(), `${kind}.json`)
+function agentPicks(kind) {
   try {
-    return JSON.parse(readFileSync(modelsFile(), 'utf8'))
+    return JSON.parse(readFileSync(picksFile(kind), 'utf8'))
   } catch {
     return {}
   }
 }
 
-/** `model` null goes back to the default. */
-export function setAgentModel(id, model) {
-  const { [id]: _, ...others } = agentModels()
+/** `kind` is "models" or "tools". A null value goes back to the default. */
+export function setAgentPick(kind, id, value) {
+  const { [id]: _, ...others } = agentPicks(kind)
   mkdirSync(enkiHome(), { recursive: true })
-  writeJsonAtomic(modelsFile(), model ? { ...others, [id]: model } : others)
+  writeJsonAtomic(picksFile(kind), value ? { ...others, [id]: value } : others)
 }
 
 /** Every agent there is, by id. A broken one is reported, not loaded, and enki's own can't be replaced. */
 export function loadRoles(root, { problems = [] } = {}) {
   const roles = new Map()
-  const picked = agentModels()
+  const models = agentPicks('models')
+  const tools = agentPicks('tools')
   for (const { source, dir } of roleSources()) {
     for (const folder of roleFolders(dir)) {
       try {
@@ -206,7 +241,8 @@ export function loadRoles(root, { problems = [] } = {}) {
         if (source !== 'builtin' && roles.get(role.id)?.source === 'builtin') {
           throw new RoleError([`"${role.id}" is one of enki's own agents, which can't be replaced: copy it under a new id`], `agent in ${folder.dir}`)
         }
-        if (source === 'builtin' && picked[role.id]) role.model = picked[role.id]
+        if (source === 'builtin' && models[role.id]) role.model = models[role.id]
+        if (source === 'builtin' && isToolList(tools[role.id])) role.tools = tools[role.id]
         roles.set(role.id, role)
       } catch (error) {
         if (!(error instanceof RoleError)) throw error
@@ -266,6 +302,7 @@ export function teamEntry(role, { intake = false, node = null } = {}) {
     ...(node?.skills?.length ? { stepSkills: node.skills } : {}),
     timeout: role.timeout ?? null,
     skills: role.skills ?? [],
+    ...(role.tools ? { tools: role.tools } : {}),
     skillPath: role.skillPath,
   }
 }

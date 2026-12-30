@@ -7,7 +7,7 @@ What was requested and what was done, per repo, with changed files.
 Each sub-goal: ✅ met, ⚠️ partial or ❌ not met, against its acceptance criteria. Any deviation from the plan, and why.
 
 ## Testing
-Code tests run (pass and fail counts, tests added). Browser checks and results.
+Code tests run (pass and fail counts, tests added). Browser checks and results. What nobody checked, and why.
 
 ## Quality gate
 Per repo, if defined: pass or fail per condition, suppressions used and why, anything needing manual review.
@@ -18,14 +18,14 @@ Reviewer findings and how each was resolved, or why not.
 ## Loops and hand-offs
 Each time work went back (which step sent it, and why) and each hand-off to the orchestrator, with how it was resolved. `enki status` and the event log have the counts.
 
-## Notes updated
-What changed in `.enki-pi/notes/`.
+## Memory updated
+What changed in each repo's map (or notes) and `repo.json`.
 
 ## Feedback
 Open issues, risks, follow-ups, anything needing a restart or manual check, suggestions.
 
 ## Where to look
-The herdr tab label.
+The branch and the command to review it, as `enki phase done` prints them.
 
 ## Orchestration retrospective
 

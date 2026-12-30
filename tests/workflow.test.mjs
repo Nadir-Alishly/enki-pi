@@ -1,8 +1,10 @@
 // The order of work, and what each role is allowed to see.
+import { failureNames } from '../src/checks.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { readApprovedScope } from '../src/task.mjs'
 import { fullPlan, makeProject } from './helpers/harness.mjs'
 
 const passing = (config = {}) =>
@@ -131,6 +133,13 @@ test('a plan can opt out of writing tests', () => {
   flag(project, true)
   assert.equal(ask(project, 'coder').code, 0)
   assert.equal(project.enki(['verify']).code, 0, 'no tester to wait for')
+})
+
+test('only a line that is just "Tests: none" or "QA: none" opts out', () => {
+  const bullet = '# Plan\n\n- Tests: none automated beyond the HTML element-ID check\n- QA: none of the pages need it\n'
+  assert.deepEqual([readApprovedScope(bullet).tests, readApprovedScope(bullet).qa], [true, true])
+  const line = readApprovedScope('# Plan\n\n- **Tests: none**\nQA: none.\n')
+  assert.deepEqual([line.tests, line.qa], [false, false])
 })
 
 test('a baseline can run before any tests exist', () => {
@@ -318,8 +327,103 @@ test('new failures cannot be waved through', () => {
   writers(project)
   const result = project.enki(['verify', '--known-failures'])
   assert.notEqual(result.code, 0)
-  assert.match(result.err, /failures are new/)
+  assert.match(result.out, /New since the baseline:\n- web: /)
+  assert.match(result.out, /fail → coder/, 'the step isn’t left running')
+  assert.match(project.enki(['verify', '--known-failures']).err, /are new since the baseline/)
   assert.match(askErr(project, 'reviewer'), notSent('reviewer'))
+})
+
+/** A project whose test command prints `failing` as its failing tests. */
+function naming(project, ...failing) {
+  project.write(join(project.root, 'web/output.txt'), failing.map((name, index) => `✖ ${name} (${index + 1}.5ms)\n`).join(''))
+}
+const named = "cat output.txt; ! grep -q ✖ output.txt"
+
+test('failures from before the work count as passed by themselves, and new ones are named', () => {
+  const project = makeProject({ repos: [{ path: 'web', test: [named], url: 'http://localhost:4321', testGlobs: ['tests/**'], devServer: { managedBy: 'user' } }] })
+  project.enki(['task', 'new', 'demo'])
+  project.approve()
+  project.enki(['team', 'start'])
+  naming(project, 'old one')
+  assert.equal(project.enki(['verify', '--baseline']).code, 1)
+  writers(project)
+  naming(project, 'broken by the work', 'old one')
+  const broken = project.enki(['verify'])
+  assert.equal(broken.code, 1)
+  assert.match(broken.out, /New since the baseline:\n- broken by the work\n(?!- )/)
+  assert.deepEqual([project.state('demo').run.steps.coder.status, project.state('demo').run.steps.tester.status], ['queued', 'queued'])
+  writers(project)
+  naming(project, 'old one')
+  const fixed = project.enki(['verify'])
+  assert.equal(fixed.code, 0, fixed.out + fixed.err)
+  assert.match(fixed.out, /already there at the baseline/)
+  assert.equal(project.state('demo').run.steps.coder.status, 'idle', 'nobody is sent to fix it')
+})
+
+test('when nobody can tell if a failure is new it comes to the orchestrator, which can accept it without a second run', () => {
+  const project = ready()
+  project.enki(['verify', '--baseline'])
+  writers(project)
+  const result = project.enki(['verify'])
+  assert.match(result.out, /can't tell if anything new broke[\s\S]*enki verify verify --known-failures/)
+  assert.deepEqual([project.state('demo').run.steps.verify.status, project.state('demo').run.steps.verify.handoffs], ['handed-off', 0])
+  const accepted = project.enki(['verify', '--known-failures'])
+  assert.equal(accepted.code, 0, accepted.err)
+  assert.equal(project.events('demo').filter(event => event.type === 'verify.finished').length, 2, 'the baseline and one run')
+  assert.equal(project.enki(['ask', 'reviewer', project.brief()]).code, 0)
+})
+
+test('failing tests are read from what runners print, without numbers and timings', () => {
+  const output = ['  ✖ falls back to /api (4.99ms)', '\x1b[31mnot ok 3 - reads the file\x1b[0m', '    1) signs logos directly', '  4) signs logos directly:', 'FAILED tests/test_a.py::test_b - boom', '--- FAIL: TestX (0.02s)', '[FAIL] new issues: 3', '  4 failing', 'ok 1 - fine'].join('\n')
+  assert.deepEqual(failureNames(output), ['falls back to /api', 'reads the file', 'signs logos directly', 'tests/test_a.py::test_b - boom', 'TestX'])
+})
+
+test('the user can accept what QA found, before anyone has started on it', () => {
+  const project = ready()
+  writers(project)
+  project.herdr.script(script => { script.report = { 'qa-demo': ['bug'] } })
+  project.enki(['ask', 'qa', project.brief()])
+  assert.equal(project.state('demo').run.steps.coder.status, 'queued')
+  assert.match(project.enki(['outcome', 'qa', 'pass']).err, /user's decision/)
+  const done = project.enki(['outcome', 'qa', 'pass', '--by', 'user', '--note', 'Accept it as it is'])
+  assert.equal(done.code, 0, done.err)
+  assert.deepEqual([project.state('demo').run.steps.qa.outcome, project.state('demo').run.steps.coder.status], ['pass', 'idle'])
+  // After the fix QA waits to check again: the user can skip that too.
+  const late = ready()
+  writers(late)
+  late.herdr.script(script => { script.report = { 'qa-demo': ['bug'] } })
+  late.enki(['ask', 'qa', late.brief()])
+  late.enki(['ask', 'coder', late.brief()])
+  assert.equal(late.enki(['outcome', 'qa', 'pass', '--by', 'user']).code, 0)
+  assert.deepEqual([late.state('demo').run.steps.qa.status, late.state('demo').run.steps.qa.visits], ['idle', 1])
+})
+
+test('the user can finish a task as it is, with steps still open', () => {
+  const project = ready()
+  assert.match(project.enki(['phase', 'done']).err, /can't finish yet[\s\S]*enki phase done --by user/)
+  const done = project.enki(['phase', 'done', '--by', 'user'])
+  assert.equal(done.code, 0, done.err)
+  assert.equal(project.state('demo').phase, 'done')
+  assert.ok(project.events('demo').some(event => event.type === 'task.finished_early'))
+})
+
+test('the user can send a step back to work past its hand-off limit', () => {
+  const project = ready()
+  writers(project)
+  project.herdr.script(script => { script.report = { 'qa-demo': ['blocked', 'blocked', 'blocked', 'pass'] } })
+  for (let visit = 1; visit <= 3; visit++) {
+    project.enki(['ask', 'qa', project.brief()])
+    if (visit < 3) assert.equal(project.enki(['resume', 'qa', '--note', 'again']).code, 0)
+  }
+  assert.match(project.enki(['resume', 'qa', '--note', 'again']).err, /more than its limit[\s\S]*enki resume qa --by user/)
+  assert.equal(project.enki(['resume', 'qa', '--by', 'user', '--note', 'Try once more']).code, 0)
+  assert.equal(project.enki(['ask', 'qa', project.brief()]).code, 0)
+})
+
+test('a brief that names no plan steps is for all of the agent\'s', () => {
+  const project = ready()
+  assert.equal(project.enki(['ask', 'coder', project.brief(), '--no-auto-step']).code, 0)
+  assert.equal(project.state('demo').steps.find(step => step.owner === 'coder').status, 'done')
 })
 
 test('workers cannot verify', () => {
@@ -454,7 +558,6 @@ test('nobody writes the approved spec by hand: enki saves what the user approved
   for (const role of ['tester', 'qa', 'coder', 'reviewer', 'scout', 'spec-writer', 'planner']) {
     assert.equal(write(project, role, join(project.taskDir('demo'), 'spec.md')), 'deny', role)
   }
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Write', tool_input: { file_path: join(project.taskDir('demo'), 'spec.md') } })), 'deny')
 })
 
 test('the Full team makes columns of two in the workflow’s order, and its seventh agent a whole column', () => {
@@ -525,4 +628,13 @@ test('one visit does all of an agent’s plan steps, and a blocked visit leaves 
   const decided = stuck.enki(['outcome', 'coder', 'done', '--by', 'user'])
   assert.equal(decided.code, 0, decided.err)
   assert.deepEqual([1, 2].map(n => status(stuck, n)), ['done', 'done'], 'the user’s decision moves the work on, and the plan with it')
+})
+
+test('the lines enki reads from a plan are read as the planner is told', () => {
+  // agents/planner/AGENT.md warns about each of these: change them together.
+  assert.deepEqual(readApprovedScope('Scope: deps, infra').scope, ['deps'], 'one Scope line each')
+  assert.deepEqual(readApprovedScope('Scope: deps zod\nScope: infra CI').scope, ['deps', 'infra'])
+  assert.equal(readApprovedScope('Tests: none, only copy changes').tests, true, 'a reason on the line cancels it')
+  assert.equal(readApprovedScope('Tests: none').tests, false)
+  assert.deepEqual(readApprovedScope('Skip: qa because').skip, ['qa', 'because'], 'every word is a step')
 })

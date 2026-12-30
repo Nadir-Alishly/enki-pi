@@ -52,7 +52,6 @@ test('explicit mode leaves sessions alone until a task is bound', () => {
 
   assert.equal(project.enki(['task', 'new', 'demo']).code, 0)
   assert.match(context(project.hook('session-start', { source: 'clear' })), /orchestrator/i)
-  assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web/src/a.js')))), 'deny')
 })
 
 test('after /clear the session is told to resume its bound task', () => {
@@ -78,11 +77,24 @@ test('workers get no orchestrator prompt, and report their hooks as live', () =>
   assert.ok(project.events('demo').some(event => event.type === 'worker.hooks_ready' && event.data.role === 'coder'))
 })
 
-test('the orchestrator cannot edit project files', () => {
+test('nothing stops the orchestrator, with or without a task, and its calls are logged', () => {
   const project = makeProject()
-  const result = project.hook('pre-tool-use', write(join(project.root, 'web/src/a.js')))
-  assert.equal(decision(result), 'deny')
-  assert.match(result.json.hookSpecificOutput.permissionDecisionReason, /Delegate/)
+  const bash = command => project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command } })
+  const free = () => {
+    assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web/src/a.js')))), null)
+    for (const command of ['npm start', 'npm run build > /tmp/build.log', 'kill 123', 'git push', 'cat .env', 'rm /tmp/x']) assert.equal(decision(bash(command)), null, command)
+  }
+  free()
+  project.enki(['task', 'new', 'demo'])
+  free()
+  assert.match(readFileSync(join(project.taskDir('demo'), 'activity.jsonl'), 'utf8'), /"role":"orchestrator","tool":"Bash","target":"npm start"/)
+  writeFileSync(join(project.root, '.enki-pi/config.json'), '{ broken')
+  assert.equal(decision(bash('npm start')), null, 'a broken config doesn’t either')
+})
+
+test('the orchestrator is told the project’s own rules', () => {
+  const project = makeProject({ policy: { protected: ['nginx/**'], bash: [{ pattern: 'example\\.com', reason: 'Never call production' }] } })
+  assert.match(context(project.hook('session-start', { source: 'startup' })), /unless the user asks otherwise:\n\n- Never call production\n- Protected files: nginx\/\*\*/)
 })
 
 test('workers are held to their role, and denials land in the event log', () => {
@@ -127,15 +139,18 @@ test('default test globs cover common languages', () => {
 
 test('a project start command is blocked in the real hook', () => {
   const project = makeProject({ repos: [{ path: 'web', url: 'http://localhost:4321', devServer: { start: 'cargo run' } }] })
-  const result = project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'cargo run' } })
+  project.enki(['task', 'new', 'demo'])
+  const result = project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'cargo run' } }, project.asWorker('coder'))
   assert.equal(decision(result), 'deny')
 })
 
 test('a git push and a .env read are denied in the real hook', () => {
   const project = makeProject()
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'git push' } })), 'deny')
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'cat .env' } })), 'deny')
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: join(project.root, 'web/.env') } })), 'deny')
+  project.enki(['task', 'new', 'demo'])
+  const coder = project.asWorker('coder')
+  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'git push' } }, coder)), 'deny')
+  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'cat .env' } }, coder)), 'deny')
+  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: join(project.root, 'web/.env') } }, coder)), 'deny')
 })
 
 test('a worker missing its task fails closed', () => {
@@ -150,15 +165,12 @@ test('a worker whose state file is unreadable fails closed', () => {
   assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: 'a' } }, worker)), 'deny')
 })
 
-test('a broken config refuses work but stays fixable', () => {
+test('a broken config is reported to the orchestrator, and refuses the agents’ work', () => {
   const project = makeProject()
-  const path = join(project.root, '.enki-pi/config.json')
-  writeFileSync(path, '{ broken')
+  project.enki(['task', 'new', 'demo'])
+  writeFileSync(join(project.root, '.enki-pi/config.json'), '{ broken')
   assert.match(context(project.hook('session-start', { source: 'startup' })), /invalid/)
-  assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web/src/a.js')))), 'deny')
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Read', tool_input: { file_path: path } })), null)
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Edit', tool_input: { file_path: path } })), null)
-  assert.equal(decision(project.hook('pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'enki validate' } })), null)
+  assert.equal(decision(project.hook('pre-tool-use', write(join(project.root, 'web/src/a.js')), project.asWorker('coder'))), 'deny')
 })
 
 test('tool_input with no path gets no objection', () => {

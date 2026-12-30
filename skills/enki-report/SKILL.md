@@ -1,16 +1,18 @@
 ---
 name: enki-report
-description: Finishes an enki task by updating each repo's map (or notes), writing the end-of-task report and rating the orchestration.
+description: Finishes an enki task by updating each repo's map (or notes), writing the end-of-task report, rating the orchestration and committing the task's branch. Use when enki says the workflow has reached its end, or the user wants a task finished as it is.
 ---
 
 # Enki end-of-task report
+
+If the user is finishing with steps still open, add `--by user` to each `enki phase` command here, and name in the report every step that didn't run or didn't pass.
 
 ## 1. Update the map, or the notes
 
 Run `enki phase notes`. Update each repo's memory in the task's copy, at the path `enki status` gives, with what was learned from the scout's report and the agents' findings: architecture, key files, conventions, how to test the area, pitfalls, flaky tests, known failures.
 
 - **A repo with a map** (`map/README.md`): edit the map files for the areas the task touched: their `## How it works`, `## Gotchas` and `Files:` line. A new area gets its own file and a line in its parent's `## Areas` list, the only place it's described. Repo-wide facts (stack, commands, conventions, known failures) go in the root, which every worker reads in full, so keep it under 3 KB. Run `enki memory check`: a broken link or an unlisted file stops the task at this step; split any file it warns is too big.
-- **`unmapped/` files** (`enki status` names them): what a branch older than the map added to the old notes. Check each against the code, fold what still holds into the map, and empty the file. Enki removes it at `enki phase done`.
+- **`unmapped/` files** (`enki status` names them): what a memory merge left out, because two branches changed the same notes or the map had replaced them. Check each against the code, fold what still holds into the map (or `notes.md`), and empty the file. Enki removes it at `enki phase done`.
 - **A map task:** read the mapper's reports. Tell the user what it dropped from the old notes, and why. Enki removes the old notes from the task's copy at `enki phase done`.
 - **A repo without a map** keeps its `notes.md`: update that.
 
@@ -22,7 +24,7 @@ Keep entries short and factual. Fix or delete entries that turned out wrong. Don
 
 ## 2. Write the report
 
-Run `enki phase reporting`. Fill in `$ENKI_ROOT/templates/report.md` (the Enki package) and save it as `<task folder>/report.md`.
+Run `enki phase reporting`. Fill in `$ENKI_ROOT/templates/report.md` (the Enki package) and save it as `<task folder>/report.md`. Take each result from the step reports and the test runs, not from memory, and write "not checked" where nobody checked.
 
 ## 3. Rate the orchestration
 
@@ -37,7 +39,7 @@ Rate how you ran the task, not how good the code is. Back every score with concr
 | Safety | Rule near-misses, policy denials and `agent.answered` entries in `events.jsonl`, needless prompts |
 | Efficiency | Agent time and cost against the size of the task. Was the full team justified? |
 
-In the report's Safety evidence, list every worker prompt you approved yourself, from the `agent.answered` events with `by: orchestrator`.
+In the report's Safety evidence, list every worker prompt you approved yourself, from the `agent.answered` events with `by: orchestrator`, or "none".
 
 Under **Proposed workflow updates**, list concrete changes to a repo's `playbook.md`, the project's `.enki-pi/playbook.md` or `.enki-pi/config.json`, or how briefs are written, with the reason, or say "none needed". **Never apply them yourself.** The user approves which to make. Routine notes updates from step 1 aren't affected.
 
@@ -45,4 +47,4 @@ Under **Proposed workflow updates**, list concrete changes to a repo's `playbook
 
 Run `enki phase done`. It stops the task's server, commits the worktree to the task's branch, removes the worktree and frees the port and any database copy. Its output gives the branch and the command to review it: put both in the report. If the commit fails, for example because a git hook refused it, the task isn't done: show the user the output, and send the coder what the hook reported. Give the user a condensed report in the terminal and end with: "Task saved to `<task folder>`. Run `/clear` before the next task."
 
-Keep the task's herdr tab and agents open: the user closes them.
+With `ENKI_BACKEND=herdr`, keep the task's tab and agents open: the user closes them. Otherwise enki has closed them already.

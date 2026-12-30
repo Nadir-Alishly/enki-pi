@@ -116,6 +116,10 @@ export function createState({ taskDir, slug, branch = slug, projectId, projectRo
     treeSnapshot: null,
     round: 1,
     orchestratorPane,
+    // The dashboard's orchestrator, for a task started there: { session, dir, model, thinking }.
+    chat: null,
+    // Set while the user has it stopped, from the dashboard: { at }. Nothing starts, and an agent that ends hasn't finished.
+    paused: null,
     repos,
     worktrees,
     // The earlier task, or branch, this one adds to: { branch, slug?, taskDir? }.

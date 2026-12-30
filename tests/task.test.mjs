@@ -71,6 +71,21 @@ test('workers launch as pi with their model, thinking level, tools and session f
   assert.ok(!scout.includes('--model') && !coder.includes('--model'), 'no model set: the user\'s pi default runs')
 })
 
+test('an agent gets the tools picked for it and no others, and keeps them for the whole task', () => {
+  const project = makeProject()
+  mkdirSync(project.env.ENKI_HOME, { recursive: true })
+  const picks = join(project.env.ENKI_HOME, 'tools.json')
+  writeFileSync(picks, JSON.stringify({ qa: ['grep', 'codemode', 'mcp__figma__*'], coder: ['edit'], reviewer: 'broken' }))
+  approved(project)
+  writeFileSync(picks, '{}')
+  assert.equal(project.enki(['team', 'start']).code, 0)
+  const flags = name => { const call = launch(project, name); return [call[call.indexOf('--tools') + 1], call.includes('--no-mcp')] }
+  // read, bash and write come with every agent; QA's browser comes with its capability.
+  assert.deepEqual(flags('qa-demo'), ['grep,codemode,mcp__figma__*,read,bash,write,mcp__playwright__*', false])
+  assert.deepEqual(flags('coder-demo'), ['edit,read,bash,write', true], 'no server named: pi would keep them all')
+  assert.deepEqual(flags('reviewer-demo'), ['read,grep,find,ls,bash,edit,write,codemode', false], 'a broken pick is the default')
+})
+
 test('an agent with no model runs on the chat model, unless the user picked one for it', () => {
   const project = makeProject()
   mkdirSync(project.env.ENKI_HOME, { recursive: true })
@@ -235,6 +250,8 @@ test('the planner learns the workflow from its graph: never from its description
   project.enki(['ask', 'coder', project.brief(), '--step', '1'])
   const failed = project.enki(['verify'])
   assert.match(failed.out, /sends failing tests nowhere, so the run waits\. You can't fix code/)
+  // Whatever the step's state, the user's word moves it on.
+  assert.equal(project.enki(['outcome', 'verify', 'pass', '--by', 'user']).code, 0)
 })
 
 test('a plan that isn’t the planner’s can’t be presented or approved', () => {
@@ -381,6 +398,7 @@ test('reports are numbered by visit, and the brief lists the outcomes to report'
   const first = envelopeOf(project, 'coder-demo', 0)
   assert.match(first, /coder-r1\.md/)
   assert.match(first, /enki report done {2}\(The brief is implemented/)
+  assert.match(first, /\n3\. [^]*\n4\. Once the report is written[^]*\n5\. Reply/, 'the steps are numbered in the order they are done')
   assert.match(first, /enki report blocked/)
   const second = envelopeOf(project, 'coder-demo', 1)
   assert.match(second, /coder-r2\.md/)

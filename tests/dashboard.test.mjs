@@ -10,11 +10,12 @@ import { TokenCache } from '../dashboard/tokens.mjs'
 import { titleOf, windowFor } from '../dashboard/model.mjs'
 import { addUsage, emptyUsage } from '../dashboard/pricing.mjs'
 import * as rpc from '../src/agents-rpc.mjs'
+import { groupTools } from '../dashboard/tools.mjs'
 import { makeProject } from './helpers/harness.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const enkiBin = join(repoRoot, 'bin/enki')
-let nextPort = 47100 + Math.floor(Math.random() * 700)
+let nextPort = 46100 + Math.floor(Math.random() * 700) // Clear of the ports worktrees.test.mjs uses.
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
 /** A raw request, so the Host header can be anything. */
@@ -69,7 +70,9 @@ function dashboardFor(t, project, extra = {}) {
       }
     }
   })
-  return { port, env, fullEnv, run, health, infoPath, remember, pids, get: (path, options) => call(port, path, options) }
+  // What an unlocked browser holds.
+  const key = () => readFileSync(join(project.env.ENKI_HOME, 'dashboard-key'), 'utf8')
+  return { port, env, fullEnv, key, run, health, infoPath, remember, pids, get: (path, options) => call(port, path, options) }
 }
 
 /** Writes pi session entries into a session folder (a worker's) or file (the orchestrator's). */
@@ -78,6 +81,27 @@ function transcript(path, lines) {
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, lines.map(line => `${JSON.stringify(line)}\n`).join(''))
 }
+
+test('the tools pi lists are grouped by server and extension, and a server that is off still shows', () => {
+  const { own, groups } = groupTools(
+    [
+      { name: 'read', source: 'builtin' },
+      { name: 'powershell', source: 'builtin' },
+      { name: 'enki_next', source: '../enki-pi' },
+      { name: 'read_mcp_resource', source: 'builtin' },
+      { name: 'tool_search', description: '# Tool discovery\n\nSearches tools. Then more.', source: 'builtin' },
+      { name: 'mcp__my_figma__get_screenshot', description: 'A PNG.', server: 'my-figma', source: 'builtin' },
+      { name: 'make_image', source: 'npm:images' },
+    ],
+    ['my-figma', 'sentry'],
+  )
+  assert.deepEqual(own, [{ name: 'tool_search', description: 'Searches tools.' }])
+  assert.deepEqual(groups.map(group => [group.name, group.kind, group.prefix, group.tools.map(tool => tool.name)]), [
+    ['my-figma', 'mcp', 'mcp__my_figma__', ['mcp__my_figma__get_screenshot']],
+    ['sentry', 'mcp', 'mcp__sentry__', []],
+    ['npm:images', 'extension', null, ['make_image']],
+  ])
+})
 
 /** A copy with its cost rounded past float noise, for comparing. */
 const rounded = item => ({ ...item, usage: { ...item.usage, cost: Math.round(item.usage.cost * 1e9) / 1e9 } })
@@ -360,7 +384,7 @@ test('settings save only from our own page, with its token, as JSON, over the la
   const dash = dashboardFor(t, project, { ENKI_PI_BIN: 'false' })
   dash.run()
   const origin = `http://localhost:${dash.port}`
-  const { editToken } = (await dash.get('/api/session')).json()
+  const editToken = dash.key()
   const read = (await dash.get('/api/projects/proj1/settings')).json()
   assert.equal(read.values.timeouts.coder, 30)
   assert.deepEqual([read.options.models.source, read.options.models.models], ['none', []], 'without pi, no models are offered')
@@ -415,7 +439,7 @@ test('the library is read openly, but copies, imports and saves go through the w
   const dash = dashboardFor(t, project, { ENKI_PI_BIN: 'false' })
   dash.run()
   const origin = `http://localhost:${dash.port}`
-  const { editToken } = (await dash.get('/api/session')).json()
+  const editToken = dash.key()
   const library = (await dash.get('/api/projects/proj1/library')).json()
   assert.deepEqual(library.workflows.map(item => item.id).sort(), ['full', 'map', 'quick-fix', 'research'])
   assert.equal(library.current, 'full')
@@ -458,7 +482,7 @@ test('the Agents page reads every agent openly, and creates, exports and removes
   const dash = dashboardFor(t, project, { ENKI_PI_BIN: 'false' })
   dash.run()
   const origin = `http://localhost:${dash.port}`
-  const { editToken } = (await dash.get('/api/session')).json()
+  const editToken = dash.key()
   const read = (await dash.get('/api/projects/proj1/agents')).json()
   assert.deepEqual(read.agents.map(agent => agent.id), ['scout', 'spec-writer', 'planner', 'coder', 'tester', 'qa', 'reviewer', 'mapper'])
   assert.deepEqual(read.agents.find(agent => agent.id === 'coder').usedBy.map(item => item.id).sort(), ['full', 'quick-fix'])
@@ -479,6 +503,18 @@ test('the Agents page reads every agent openly, and creates, exports and removes
   assert.equal(existsSync(join(project.env.ENKI_HOME, 'library/agents/docs')), false)
   assert.equal((await post({ action: 'import', bundle: exported.json(), approve: true })).status, 200)
   assert.equal((await dash.get('/agents.js')).status, 200)
+  // Enki's own agents take a choice of tools; the user's save theirs with the agent.
+  const qa = async () => (await dash.get('/api/projects/proj1/agents')).json().agents.find(item => item.id === 'qa').tools
+  assert.equal((await post({ action: 'tools', id: 'qa', tools: ['grep', 'mcp__figma__*'] })).status, 200)
+  assert.deepEqual(await qa(), ['grep', 'mcp__figma__*'])
+  for (const tools of [['a,b'], ['*'], ['enki_phase'], 'grep']) assert.equal((await post({ action: 'tools', id: 'qa', tools })).status, 400, String(tools))
+  assert.equal((await post({ action: 'tools', id: 'docs', tools: [] })).status, 400)
+  assert.equal((await post({ action: 'tools', id: 'qa', tools: null })).status, 200)
+  assert.equal(await qa(), undefined)
+  const shared = { ...exported.json(), agent: { ...exported.json().agent, id: 'design', name: 'Design', tools: ['mcp__figma__*'] } }
+  assert.equal((await post({ action: 'inspect', bundle: shared })).json().agents[0].uses, 'Uses mcp__figma__*', 'an import says which tools it brings')
+  const failed = (await dash.get('/api/tools')).json()
+  assert.match(failed.error, /didn’t list its tools/)
 })
 
 test('the task view gets its workflow’s graph, where the run is, and how to draw each step', async t => {
@@ -602,7 +638,7 @@ test('the band’s button opens the task’s page: --quiet silences the output, 
   assert.equal(result.out, '', 'quiet')
   assert.ok(await waitFor(() => existsSync(opened)), 'the page was opened')
   const id = project.state('demo').id
-  assert.equal(readFileSync(opened, 'utf8').trim(), `http://localhost:${dash.port}/#/p/proj1/t/${encodeURIComponent(id)}`)
+  assert.match(readFileSync(opened, 'utf8').trim().replace(/unlock\/\w{32}\//, 'CODE/'), new RegExp(`^http://localhost:${dash.port}/#/CODE/p/proj1/t/${encodeURIComponent(id)}$`), 'with a code that unlocks the browser')
 })
 
 test('the project’s tokens are counted by agent type, whatever step or agent ran them', async t => {
