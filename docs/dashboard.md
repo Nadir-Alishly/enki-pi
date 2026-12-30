@@ -47,7 +47,9 @@ Commands that switch conversations or set pi up, such as `/new` or `/login`, wor
 A task has one orchestrator at a time, and can move either way. A new conversation takes over from the task's files, and the earlier one stays readable above it.
 
 - **From a terminal:** the panel shows a terminal task's conversation, to read only. Once that pi session is closed, **Continue here** takes the task over, on the model it was using, and its agents carry on. While the session is open, the button isn't there. For a session started before this version, enki can't tell and asks you. A task whose agents run in herdr stays there.
-- **To a terminal:** `/enki-resume <task>` takes the task over, and the dashboard's orchestrator closes.
+- **To a terminal:** open pi in the project's folder and run `/enki-resume <task>`. It takes the task over, and the dashboard's orchestrator closes, so let it finish its reply first. Agents carry on, and if you had stopped the task, this resumes it.
+
+The new orchestrator knows the request, spec, plan, reports and current step, but not what was only said in the earlier chat: repeat what still matters. Don't open the dashboard's conversation with `pi --session` while it runs, as two pi processes would write to one file.
 
 ## Stopping and resuming
 
