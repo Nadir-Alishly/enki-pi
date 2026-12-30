@@ -37,7 +37,7 @@ When nothing important is ambiguous, write the plan as your report and report `r
 3. **Out of scope:** anything the approach deliberately leaves out, beyond the spec's own list.
 4. **Approach,** per sub-goal: the files expected to change, the test plan (code tests, plus browser scenarios for a UI), risks, and anything that needs a server restart. For visual work, the expected look of each affected surface; label numbers as starting values to calibrate.
 
-   The tests step runs every check the project configures: tests, lint, and gates such as a coverage minimum on new code. Plan to pass each one the scout or the map mention. Name only files, commands and functions you have seen, or say that they're new. For a coverage gate, list the new code's behaviours the tests must exercise, including the glue around the logic, since a blind tester only sees what the spec describes.
+   Enki runs every check the project configures by itself (the workflow's `verify` step): tests, lint, and gates such as a coverage minimum on new code. It needs no plan step. Plan to pass each one the scout or the map mention. Name only files, commands and functions you have seen, or say that they're new. For a coverage gate, list the new code's behaviours the tests must exercise, including the glue around the logic, since a blind tester only sees what the spec describes.
 5. **Steps:** one line per step, each with exactly one owner in brackets, the step's id from the workflow, or the Orchestrator for the notes and the report. Enki sends back a plan with an owner the workflow doesn't have:
 
    ```

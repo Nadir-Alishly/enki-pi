@@ -2,6 +2,7 @@
 // bubble, joined to its parent by a solid line and to the files it links to by a dashed one. Bubbles
 // settle under a small force simulation and can be dragged; the canvas pans and zooms. Clicking a
 // bubble opens its file on the right. Map text is written by agents, so it is only ever shown as text.
+import { renderMarkdown } from './markdown.js'
 import { sv } from './graph.js'
 
 // One color per repo, from Palette's swatches. Orange is kept for the selected bubble.
@@ -490,68 +491,16 @@ export function createMap({ h, getJson }) {
   const section = (title, ...children) => h('section', { class: 'mapinspector__section' }, h('h3', {}, title), ...children)
 
   /**
-   * The file as text: headings, paragraphs, lists, code, inline code, bold and links. Its title, its
-   * Files: line and its Areas list are shown above and below instead. Links to other map files open them.
+   * The file as text. Its title, its Files: line and its Areas list are shown above and below instead. Links to other
+   * map files open them.
    */
   function markdown(s, node) {
-    const lines = node.text.split('\n')
-    const blocks = []
-    let para = []
-    let list = null
-    let code = null
-    let skip = false
-    const flush = () => {
-      if (para.length) blocks.push(h('p', {}, inline(s, node, para.join(' '))))
-      para = []
-      if (list) blocks.push(list)
-      list = null
-    }
-    for (const line of lines) {
-      if (code) {
-        if (line.trimStart().startsWith('```')) {
-          blocks.push(h('pre', {}, code.join('\n')))
-          code = null
-        } else code.push(line)
-        continue
-      }
-      const heading = /^(#{1,6})\s+(.*)$/.exec(line)
-      if (heading) {
-        flush()
-        skip = heading[1].length === 2 && heading[2].trim().toLowerCase() === 'areas'
-        if (heading[1].length > 1 && !skip) blocks.push(h(heading[1].length === 2 ? 'h4' : 'h5', {}, inline(s, node, heading[2])))
-        continue
-      }
-      if (skip) continue
-      if (line.trimStart().startsWith('```')) {
-        flush()
-        code = []
-      } else if (!line.trim()) flush()
-      else if (/^Files:/.test(line.trim())) flush()
-      else if (/^\s*(?:[-*]|\d+\.)\s/.test(line)) {
-        if (para.length) {
-          blocks.push(h('p', {}, inline(s, node, para.join(' '))))
-          para = []
-        }
-        list ??= h('ul', {})
-        list.append(h('li', {}, inline(s, node, line.replace(/^\s*(?:[-*]|\d+\.)\s+/, ''))))
-      } else if (list && /^\s{2,}\S/.test(line)) list.lastChild.append(' ', ...inline(s, node, line.trim()))
-      else para.push(line.trim())
-    }
-    if (code) blocks.push(h('pre', {}, code.join('\n')))
-    flush()
-    return blocks
-  }
-
-  function inline(s, node, text) {
-    return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]*\]\([^)\s]+\))/).filter(Boolean).map(part => {
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 1) return h('code', {}, part.slice(1, -1))
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 3) return h('strong', {}, part.slice(2, -2))
-      const link = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part)
-      if (!link) return part
-      const target = node.links?.[link[2]]
-      if (target) return h('button', { type: 'button', class: 'mapinspector__link', onclick: () => select(s, target) }, link[1])
-      if (/^https?:\/\//i.test(link[2])) return h('a', { href: link[2], target: '_blank', rel: 'noreferrer noopener' }, link[1])
-      return h('span', { class: 'mapinspector__dead', title: `${link[2]} isn’t in the map` }, link[1])
+    const text = node.text.replace(/^# .*$/m, '').replace(/^\s*Files:.*$/m, '').replace(/^## Areas\s*$[\s\S]*?(?=^#{1,6} |(?![\s\S]))/im, '')
+    return renderMarkdown(h, text, {
+      link(label, href) {
+        const target = node.links?.[href]
+        return target ? h('button', { type: 'button', class: 'mapinspector__link', onclick: () => select(s, target) }, label) : h('span', { class: 'mapinspector__dead', title: `${href} isn’t in the map` }, label)
+      },
     })
   }
 

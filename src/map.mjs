@@ -21,7 +21,7 @@ export const mapIsEmpty = memoryDir => !hasMap(memoryDir) || !listsAreas(rootTex
 
 const toPosix = path => path.split(sep).join('/')
 
-/** Notes from branches older than the map, still to fold into it: see settleOldNotes in memory.mjs. */
+/** What a memory merge left out of the notes, still to fold into them: see settleNotes in memory.mjs. */
 export const unmappedDir = memoryDir => join(memoryDir, 'unmapped')
 export function unmappedNotes(memoryDir) {
   if (!memoryDir || !existsSync(unmappedDir(memoryDir))) return []

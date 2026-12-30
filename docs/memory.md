@@ -49,7 +49,9 @@ Pick one mode per project. `/enki-init` asks, or run `enki migrate`:
 | Misses | Nothing | A squash mixed with other commits, and cherry-picks: run `enki memory merge <slug>`. Reverting code doesn't revert memory |
 | Backup | Pushed with the code | Only on this clone, unless you push the memory repo somewhere private |
 
-In private mode, `.enki-pi/` is hidden from the team through your clone's `.git/info/exclude`, never a committed `.gitignore`. Memory branches mirror your code branches, and a memory conflict stops `enki memory sync` with a path to resolve it in.
+In private mode, `.enki-pi/` is hidden from the team through your clone's `.git/info/exclude`, never a committed `.gitignore`. Memory branches mirror your code branches.
+
+**When two tasks changed the same notes**, in private mode, the merge doesn't stop you: the base branch's version stays, and what the other task had instead goes to `unmapped/<task>.md`, for the next task on that repo to fold in. Only a conflict in `repo.json` or `playbook.md` stops `enki task new` and `enki memory sync`, as those hold commands and rules. The message shows both versions and the path to resolve them in.
 
 With several repos, each has its own memory, and each follows its own merges.
 

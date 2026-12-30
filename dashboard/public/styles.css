@@ -109,6 +109,8 @@ h2 { font-size: 22px; line-height: 28px; font-weight: 600; }
 /* Sidebar foot: the settings page */
 .side__foot { margin-top: auto; flex: 0 0 auto; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .navitem__text { flex: 1 1 auto; }
+.navitem--button { font-family: inherit; }
+.navitem__state { flex: 0 0 auto; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--ink-muted); }
 .navitem__badge { flex: 0 0 auto; padding: 0 6px; font-size: 12px; line-height: 18px; font-weight: 500; background: var(--yellow); color: var(--black-950); }
 .navitem[aria-current="page"] .navitem__badge { background: var(--black-950); color: var(--orange); }
 
@@ -866,3 +868,121 @@ a.btn--secondary, label.btn { text-decoration: none; cursor: pointer; }
   .mappage__body--open .mapinspector { position: absolute; left: 0; right: 0; bottom: 0; max-height: 65%; border-left: 0; border-top: 1px solid var(--border); }
 }
 @media (prefers-reduced-motion: reduce) { .map-edge, .map-node, .map-node__dot, .map-node__label { transition: none; } }
+
+/* Markdown agents wrote: replies in the chat, a spec or a plan. */
+.md { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.md p, .md h4, .md h5, .md pre, .md blockquote, .md hr { margin: 0; }
+.md h4 { margin-top: 10px; font-size: 1.15em; line-height: 1.4; font-weight: 600; }
+.md h5 { margin-top: 6px; font-size: 1em; font-weight: 600; }
+.md > :first-child { margin-top: 0; }
+.md ul, .md ol { margin: 0; padding-left: 22px; }
+.md li + li, .md li > ul, .md li > ol { margin-top: 4px; }
+.md code { font-family: var(--font-mono); font-size: 0.88em; background: var(--surface-hover); padding: 1px 4px; }
+.md pre { padding: 10px 12px; overflow-x: auto; background: var(--surface); border: 1px solid var(--border-subtle); font-size: 13px; line-height: 19px; }
+.md pre code { padding: 0; background: none; font-size: inherit; }
+.md hr { width: 100%; border: 0; border-top: 1px solid var(--border-subtle); }
+.md blockquote { padding-left: 12px; border-left: 2px solid var(--border); color: var(--ink-muted); }
+.md__table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 0.92em; }
+.md th, .md td { padding: 6px 10px; border: 1px solid var(--border-subtle); text-align: left; vertical-align: top; overflow-wrap: normal; }
+
+/* The spec or plan that waits for approval. Its buttons stay in sight while it is read. */
+.doc { gap: 12px; }
+.doc__text { font-size: 15px; line-height: 23px; }
+.doc__text > .md { max-width: 78ch; }
+.doc__bar { position: sticky; bottom: -32px; z-index: 2; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--surface-raised); border: 1px solid var(--yellow); }
+.doc__bar p { margin: 0; font-size: 14px; line-height: 20px; }
+.doc__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+textarea.input { height: auto; padding: 10px 12px; line-height: 20px; resize: vertical; }
+
+/* The chat beside a task. */
+.chat { position: relative; flex: 0 0 var(--chat-w, 440px); height: 100vh; min-width: 0; display: flex; flex-direction: column; background: var(--surface-raised); border-left: 1px solid var(--border-subtle); font-size: 14px; line-height: 21px; }
+.chat__grip { position: absolute; left: -5px; top: 0; bottom: 0; width: 9px; z-index: 3; cursor: col-resize; touch-action: none; }
+.chat__grip:hover, .chat__grip:focus-visible { background: var(--border-subtle); }
+.chat__head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--border-subtle); }
+.chat__title { flex: 1 1 auto; min-width: 0; }
+.chat__title h2 { font-size: 16px; line-height: 22px; }
+.chat__status { display: block; font-size: 12px; line-height: 16px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat__status[data-state="works"] { color: var(--green); }
+.chat__status[data-state="asks"] { color: var(--yellow); }
+.chat__small { height: 32px; padding: 0 12px; font-size: 13px; }
+.chat__log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.chat__log:focus-visible { outline-offset: -3px; }
+.chat__items { display: flex; flex-direction: column; gap: 16px; }
+.chat__items:empty { display: none; }
+.chat__empty { margin: 0; }
+.chat__empty code { font-family: var(--font-mono); font-size: 13px; color: var(--ink); }
+.chat__earlier { align-self: center; }
+.chat__divider { display: flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 12px; line-height: 16px; text-align: center; }
+.chat__divider::before, .chat__divider::after { content: ''; flex: 1 1 12px; border-top: 1px solid var(--border-subtle); }
+.msg { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.msg--user { align-self: flex-end; max-width: 92%; padding: 10px 14px; background: var(--surface-hover); border-left: 2px solid var(--orange); }
+.msg__plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg__skill { align-self: flex-start; font-family: var(--font-mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.msg__error { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+.msg__error--quiet, .msg__note { margin: 0; color: var(--ink-muted); }
+.fold { min-width: 0; border-left: 2px solid var(--border-subtle); padding-left: 10px; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+.fold > summary { display: flex; gap: 8px; min-width: 0; cursor: pointer; list-style: none; padding: 2px 0; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { color: var(--ink); }
+.fold__name { flex: 0 0 auto; font-weight: 600; }
+.fold__target { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
+.fold__state { flex: 0 0 auto; }
+.fold--failed { border-left-color: var(--danger); }
+.fold--failed .fold__state { color: var(--danger); }
+.fold pre { margin: 6px 0 0; padding: 8px 10px; max-height: 320px; overflow: auto; background: var(--surface); font: 12px/17px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fold .md { padding-top: 6px; }
+.chat__pics { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat__pics img { display: block; max-width: 180px; max-height: 120px; border: 1px solid var(--border-subtle); }
+.chat__foot { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); max-height: 70%; }
+.chat__above { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
+.chat__above:empty { display: none; }
+.chat__line { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.chat__line--error { color: var(--danger); }
+.chat__line--queued { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; flex: 0 0 auto; }
+.chat__box { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.chat__input { width: 100%; min-height: 44px; padding: 11px 12px; resize: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 0; font: inherit; }
+.chat__hint { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+/* Pictures attached to a message or a new task, before they are sent. */
+.pics { display: flex; flex-wrap: wrap; gap: 8px; }
+.pics__one { position: relative; }
+.pics__one img { display: block; max-width: 180px; max-height: 72px; border: 1px solid var(--border-subtle); }
+.pics__one button { position: absolute; top: 0; right: 0; width: 24px; height: 24px; padding: 0; border: 0; background: var(--surface); color: var(--ink); }
+.chat__menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 4; max-height: 260px; overflow-y: auto; padding: 4px; background: var(--surface); border: 1px solid var(--border); }
+.chat__choice { display: flex; gap: 10px; padding: 6px 8px; cursor: pointer; font-size: 13px; line-height: 18px; }
+.chat__choice > span:first-child { flex: 0 1 auto; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.chat__choice > .muted { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat__choice[aria-selected="true"], .chat__choice:hover { background: var(--surface-hover); }
+.chat__question { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border: 1px solid var(--yellow); overflow-y: auto; }
+.chat__asks { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
+.chat__options { align-self: stretch; display: flex; flex-direction: column; gap: 6px; }
+.chat__option { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; text-align: left; background: var(--surface); color: var(--ink); border: 1px solid var(--border-subtle); font-size: 14px; line-height: 20px; }
+.chat__option .muted { font-size: 13px; line-height: 18px; }
+.chat__option:hover { border-color: var(--border); background: var(--surface-hover); }
+.chat__link { padding: 0; border: 0; background: none; color: var(--ink-muted); font-size: 12px; line-height: 18px; text-decoration: underline; text-underline-offset: 3px; }
+.chat__link:hover { color: var(--ink); }
+/* Below this there is no room beside the page: the chat covers it, from the right. */
+@media (max-width: 1200px) {
+  .chat { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; height: 100dvh; width: min(480px, 100vw); }
+  .chat__grip { display: none; }
+  .chat__input { font-size: 16px; }
+}
+
+/* The form that starts a task. */
+.side__new { flex: 0 0 auto; text-decoration: none; }
+.side__new:hover { color: var(--black-950); }
+.startpage { display: flex; flex-direction: column; gap: 28px; max-width: 720px; }
+.startpage__head { display: flex; flex-direction: column; gap: 8px; }
+.startpage__error { margin: 0; white-space: pre-wrap; }
+.startpage__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 14px; }
+.startpage__more > summary { cursor: pointer; font-size: 14px; line-height: 20px; font-weight: 500; padding: 4px 0; }
+.startpage__more > .form { margin-top: 16px; }
+.startpage__repos { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; }
+.startpage__repos label { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; }
+
+/* The question before a task is abandoned or taken over. */
+.sure { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--yellow); background: var(--surface-raised); }
+.sure--danger { border-color: var(--danger); }
+.sure p { margin: 0; max-width: 70ch; font-size: 15px; line-height: 23px; }
+.chat__stopped { display: flex; align-items: center; gap: 12px; }
+.chat__stopped > p { flex: 1 1 auto; }

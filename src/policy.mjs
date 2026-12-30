@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stepCapabilities, teamOf } from './agents.mjs'
 import { parseCommand, topLevelCommands, writeTargets } from './shell.mjs'
+import { enkiHome } from './state.mjs'
 
 const DEFAULT_POLICY = JSON.parse(readFileSync(new URL('../policy/default.json', import.meta.url), 'utf8'))
 
@@ -87,6 +88,13 @@ function isSecret(path, ctx) {
   return matchesGlobs(name, DEFAULT_POLICY.secrets) || matchesGlobs(inProject, ctx.config?.policy?.secrets ?? [])
 }
 
+/**
+ * Enki's own folder: the dashboard's key, enkid's socket and the stored secrets. With one of them an agent could drive
+ * the orchestrator, or approve its own plan.
+ */
+const isEnkiOwn = (ctx, path) => isInside(toAbsolute(ctx, path), canonical(enkiHome()))
+const ENKI_OWN = 'Enki\'s own folder is off-limits to agents.'
+
 /** The computer's temp folder is scratch space. Never an exception for the project itself, wherever that lives. */
 const isScratch = (ctx, path) => isInside(path, canonical(tmpdir())) && !isInside(path, ctx.root)
 
@@ -140,6 +148,7 @@ function workerWrite(ctx, path) {
 
 function checkWrite(ctx, rawPath, options) {
   const path = toAbsolute(ctx, rawPath, options)
+  if (isEnkiOwn(ctx, rawPath)) return ENKI_OWN
   if (isSecret(path, ctx)) return `Secrets are off-limits: ${basename(path)}.`
   if (matchesGlobs(relative(ctx.root, path).split(sep).join('/'), ctx.config?.policy?.protected ?? [])) {
     return `This project protects ${relative(ctx.root, path)}.`
@@ -217,6 +226,7 @@ function checkBash(ctx, command) {
     for (const token of parsed.tokens.slice(1)) {
       if (token.startsWith('-')) continue
       if (isSecret(token, ctx)) return `Secrets are off-limits: ${basename(token)}.`
+      if (token.includes('/') && !isDynamic(token) && cwdKnown && isEnkiOwn({ ...ctx, cwd }, token)) return ENKI_OWN
       if (isBlind(ctx) && !isDynamic(token) && (token.includes('.') || token.includes('/')) && cwdKnown) {
         const reason = hiddenFrom(ctx, toAbsolute({ ...ctx, cwd }, token))
         if (reason) return reason
@@ -249,10 +259,12 @@ export function decide(ctx, tool, input = {}) {
     const path = input.file_path ?? input.notebook_path
     if (!path) return null
     const absolute = toAbsolute(ctx, path)
+    if (isEnkiOwn(ctx, path)) return ENKI_OWN
     return isSecret(absolute, ctx) ? `Secrets are off-limits: ${basename(path)}.` : hiddenFrom(ctx, absolute)
   }
   if (tool === 'Grep') {
     const target = toAbsolute(ctx, input.path ?? ctx.cwd)
+    if (input.path && isEnkiOwn(ctx, input.path)) return ENKI_OWN
     if (input.path && isSecret(target, ctx)) return `Secrets are off-limits: ${basename(input.path)}.`
     const hidden = hiddenFrom(ctx, target)
     if (hidden) return hidden

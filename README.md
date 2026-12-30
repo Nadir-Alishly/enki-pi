@@ -38,7 +38,7 @@ Then start a new session.
 
 ## What happens on a task
 
-Your pi session is the orchestrator. Ask it for something directly and it does it, like any pi session: no rules hold it back. Ask for a **task**, and it passes your request on and runs the team: one pi worker per step, hosted by a small background process (enkid), which you can watch on the [dashboard](docs/dashboard.md). With `ENKI_BACKEND=herdr`, each worker runs in a visible [herdr](https://herdr.dev) pane instead.
+Your pi session is the orchestrator. Ask it for something directly and it does it, like any pi session: no rules hold it back. Ask for a **task**, and it passes your request on and runs the team: one pi worker per step, hosted by a small background process (enkid), which you can watch on the [dashboard](docs/dashboard.md). You can also start a task there and steer it to the end, without a terminal. With `ENKI_BACKEND=herdr`, each worker runs in a visible [herdr](https://herdr.dev) pane instead.
 
 With enki's **Full** workflow, the default:
 

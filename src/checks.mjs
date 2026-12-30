@@ -82,12 +82,13 @@ export function changedSource(repos, snapshot) {
 
 const TIMED_OUT = 124
 
-function runCommand(command, cwd, logPath, timeout, env = {}, container = null) {
+function runCommand(command, cwd, logPath, timeout, env = {}, container = null, onStart = () => {}) {
   return new Promise(done => {
     const log = openSync(logPath, 'a')
     writeSync(log, `\n$ ${command}\n`)
     const run = shell(container, { command, cwd, env })
     const child = spawn(run.file, run.args, { ...run.options, stdio: ['ignore', log, log], detached: true })
+    if (child.pid) onStart(child.pid)
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
@@ -145,7 +146,7 @@ export function newFailures(results, baseline = {}) {
 }
 
 /** Runs each repo's test, lint and gate commands. */
-export async function runChecks({ repos, config, taskDir, label, timeout, envFor = () => ({}), container = null }) {
+export async function runChecks({ repos, config, taskDir, label, timeout, envFor = () => ({}), container = null, onStart }) {
   const results = []
   for (const repo of repos) {
     const source = config.repos.find(item => item.name === repo.name)
@@ -154,7 +155,7 @@ export async function runChecks({ repos, config, taskDir, label, timeout, envFor
     for (const command of commands) {
       // The log is added to, run after run: this command's output starts where it ends now.
       const from = existsSync(logPath) ? statSync(logPath).size : 0
-      const code = await runCommand(command, repo.workdir, logPath, timeout, envFor(repo), container)
+      const code = await runCommand(command, repo.workdir, logPath, timeout, envFor(repo), container, onStart)
       const output = code === 0 ? '' : readFileSync(logPath).subarray(from).toString('utf8')
       results.push({ repo: repo.name, command, code, logPath, output, tail: tail(output, 20) })
     }

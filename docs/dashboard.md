@@ -1,6 +1,6 @@
 # Dashboard
 
-Enki has a local web dashboard covering every enki project on this computer. Open it from any pi session, in any folder:
+Enki has a local web dashboard covering every enki project on this computer. You can start a task there, talk to its orchestrator and approve its spec and plan, without a terminal. Open it from any pi session, in any folder:
 
 ```
 ! enki dashboard --open
@@ -9,6 +9,63 @@ Enki has a local web dashboard covering every enki project on this computer. Ope
 The `enki` command isn't in your own terminal: see [the enki CLI](configuration.md#the-enki-cli). Any enki session or new task also starts it in the background, so it's usually already running at `http://localhost:4748/`. It keeps its own port and its own folder (`~/.enki-pi/`), so it runs beside the Claude Code version of Enki.
 
 Run from an orchestrator's session, `enki dashboard --open` also opens that task's page, and `enki dashboard link` prints its address. On KDE Plasma, where Wayland won't let a background process hand the browser the focus, enki asks KWin (through a small script over D-Bus) to bring the dashboard's window forward, switching virtual desktops if needed.
+
+## Unlocking a browser
+
+`enki dashboard --open` opens a link that unlocks the browser it opens in, once: the code in it works one time, for a minute, and the browser keeps a key from then on. A browser that isn't unlocked shows **View only**: it can look at every page except the chat, and change nothing. To lock every browser again, stop the dashboard (`enki dashboard stop`) and delete `~/.enki-pi/dashboard-key`.
+
+## Starting a task
+
+**New task** asks what you want done, in your words, and a name, suggested from them, that becomes the branch. The project's usual workflow is selected. **More options** has the repos, an earlier task to continue, and the orchestrator's model and thinking level. You can paste or drop pictures into the request. Starting creates the branch and starts the first agents at once. If something is in the way, such as uncommitted changes, the form says so and nothing is created.
+
+A project shows up in the dashboard as soon as you run `/enki-init` in it.
+
+## The chat
+
+The panel beside a task is its orchestrator: a pi session with no terminal, run by enkid with the same skills, instructions and approvals as in a terminal. Closing the browser doesn't stop it, and it closes by itself when the task finishes. Drag the panel's edge to resize it. Thinking and tool results start folded.
+
+| Input | What it does |
+|---|---|
+| Enter | Sends. While the orchestrator works, it reads the message at its next step |
+| Shift+Enter | New line |
+| Alt+Enter | Sends once the orchestrator has finished |
+| Alt+Up | Brings waiting messages back to edit |
+| Up, Down | Earlier messages |
+| Esc | Interrupts the orchestrator. The agents keep working |
+| `@` | Finds a file in the project |
+| `/` | Skills and commands, with `/model`, `/thinking` and `/compact` |
+| `!`, `!!` | Runs a shell command, and shows its output to the orchestrator, or only to you |
+| Paste or drop | Adds a PNG, JPEG, GIF or WebP picture, up to 5 MB. It is saved in the task's `pictures/` folder, so agents can see it too |
+
+Commands that switch conversations or set pi up, such as `/new` or `/login`, work only in a terminal.
+
+- **Questions** appear above the input box: click an answer, or type your own.
+- **The spec and the plan** open in full on the page when they wait for you, with buttons to approve them or ask for changes. What you approve is the file the step wrote, and only the version the page showed you.
+
+### Between the dashboard and a terminal
+
+A task has one orchestrator at a time, and can move either way. A new conversation takes over from the task's files, and the earlier one stays readable above it.
+
+- **From a terminal:** the panel shows a terminal task's conversation, to read only. Once that pi session is closed, **Continue here** takes the task over, on the model it was using, and its agents carry on. While the session is open, the button isn't there. For a session started before this version, enki can't tell and asks you. A task whose agents run in herdr stays there.
+- **To a terminal:** `/enki-resume <task>` takes the task over, and the dashboard's orchestrator closes.
+
+## Stopping and resuming
+
+- **Stop** ends the orchestrator's reply, every agent and a test run where they are. The files stay as they are, every conversation is kept, and the task's dev server keeps running. Nothing counts as finished or failed by it.
+- **Resume** carries on: each agent that was cut off is told to go on where it was, and a test run starts again.
+- **A message to a stopped task** wakes only the orchestrator. The agents wait until it has read what you wrote and briefed them again, so use this to correct something.
+- **Abandon** ends the task for good, after asking you. What was done so far is committed to the task's branch as unfinished work.
+- **After a crash or a reboot** a task shows as **Stopped** and waits for you: Resume and a message work the same way.
+
+Esc in the chat is smaller than Stop: it interrupts only what the orchestrator is doing. In a Docker sandbox, Stop ends enki's wait for a test run, but the tests themselves run out inside the container.
+
+## Follow-ups
+
+A finished task has **Start follow-up**: a new task that works on the same branch, so pushing it updates its pull request.
+
+## When a task needs you
+
+The browser tab shows how many tasks, in all projects, wait for you: a spec or plan to approve, a question, or a decision only you can make. **Notifications**, at the bottom of the sidebar, adds a desktop notification for each. They are off until you turn them on, and come while the dashboard is open in some tab.
 
 ## Pages
 
@@ -22,11 +79,11 @@ Run from an orchestrator's session, `enki dashboard --open` also opens that task
 
 ## Agent states
 
-The states are Running, Idle, Done and Needs you, plus Stopped, and Error for a worker that vanished from an open task (for instance when enkid was stopped). A running worker also shows the tool it is using. They follow enkid (or herdr) within about 2 seconds. Plan steps come from the approved plan's **Steps** list: each `enki ask --step N` (or `--step 2,3,4`: one visit does all of them) marks its steps active. When the agent finishes they're done, or failed if its outcome went to the orchestrator instead (blocked, an error). If you then decide that step's outcome (`enki outcome <step> <outcome> --by user`), they're done.
+The states are Running, Idle, Done and Needs you, plus Stopped, and Error for a worker that vanished from an open task (for instance when enkid was stopped). In a task the dashboard runs, only one that was at work counts: the others come back when they are needed. A running worker also shows the tool it is using. They follow enkid (or herdr) within about 2 seconds. Plan steps come from the approved plan's **Steps** list: each `enki ask --step N` (or `--step 2,3,4`: one visit does all of them) marks its steps active. When the agent finishes they're done, or failed if its outcome went to the orchestrator instead (blocked, an error). If you then decide that step's outcome (`enki outcome <step> <outcome> --by user`), they're done.
 
 ## How it works
 
-- One server per computer, owned by no session. It listens only on `127.0.0.1`, refuses requests for any other host name and sends no CORS headers. Its only writes are the settings, workflow and agent saves, copies, imports and deletes made on its pages, which it accepts only from its own page: the request must come from the dashboard's own origin, as JSON, with a token only that page can read. The project comes from enki's registry, never from the request, and only the fields on the page can change. It exits after 30 minutes with no open task and no open page.
+- One server per computer, owned by no session. It listens only on `127.0.0.1`, refuses requests for any other host name and sends no CORS headers. It changes something only for an unlocked browser, from its own page: the request must come from the dashboard's own origin, as JSON, with that browser's key. That covers the settings, workflow and agent saves, new tasks, and what you send an orchestrator. The project comes from enki's registry, never from the request, and only the fields on the page can change. It exits after 30 minutes with no open task and no open page.
 - It reads what enki already writes: the project registry in `~/.enki-pi/projects.json`, each task's state, event log and activity log, and enkid's worker list (or herdr's). Tokens and cost come from pi's own session files, in each task's `sessions/` folder and the orchestrator's session file.
 
 **Usage and cost:** tokens come in four kinds, shown apart because they cost so differently: new input, cache writes, cache reads and output, what the models wrote. Cost is what pi charged for each response, at the model's own rates, so it follows whatever providers and models you use. A provider that bills a plan, such as claude-bridge, records every response at 0, so those responses are priced at the rates pi lists for the same model id (the extension writes them to `~/.enki-pi/prices.json` when you open pi). It is what the work would cost at API prices, not what your plan charged. A model pi has no prices for shows no cost, and its tokens are counted as unpriced. The model list on the settings and agent pages is what `pi --list-models` prints.

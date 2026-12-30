@@ -6,7 +6,8 @@ import { ensureDashboardInBackground } from './dashboard.mjs'
 import { locate } from './gate.mjs'
 import { loadProjectConfig } from './memory.mjs'
 import { pluginRoot } from './paths.mjs'
-import { readState, recordEvent, resolveTask } from './state.mjs'
+import { orchestratorKey, readState, recordEvent, resolveTask } from './state.mjs'
+import { openTerminal } from './terminals.mjs'
 
 /** Workers report their extension as live so `enki` can verify the policy is enforced. */
 export function startWorkerSession({ env = process.env, source = null } = {}) {
@@ -18,6 +19,7 @@ export function startWorkerSession({ env = process.env, source = null } = {}) {
 export function startOrchestratorSession({ cwd, env = process.env, sessionId = null, sessionFile = null, source = null }) {
   const where = locate(cwd, env)
   if (!where || where.worker) return
+  openTerminal(orchestratorKey(env))
   const task = resolveTask(where.root, { env })
   // Each start, resume or /clear is a new session; the dashboard adds up their tokens.
   if (task && sessionId) recordEvent(task.taskDir, 'orchestrator.session', { session: sessionId, file: sessionFile, source })

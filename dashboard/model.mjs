@@ -15,6 +15,8 @@ import { git, goalOf } from '../src/worktrees.mjs'
 import { addUsage, emptyUsage } from './pricing.mjs'
 import { modelCatalog } from './models.mjs'
 import * as rpc from '../src/agents-rpc.mjs'
+import { chatName } from '../src/orchestrators.mjs'
+import { isChatTask } from './chat.mjs'
 
 const run = promisify(execFile)
 
@@ -27,7 +29,8 @@ export async function liveAgents() {
   if (process.env.ENKI_BACKEND !== 'herdr') return rpc.listAgents()
   try {
     const { stdout } = await run(process.env.ENKI_HERDR_BIN || 'herdr', ['agent', 'list'], { timeout: 5000 })
-    return JSON.parse(stdout).result.agents ?? []
+    // The dashboard's own orchestrators run under enkid, whatever hosts the workers.
+    return [...(JSON.parse(stdout).result.agents ?? []), ...(await rpc.listAgents())]
   } catch {
     return null
   }
@@ -161,16 +164,20 @@ function workflowView(task, styles, cards = []) {
 
 const agentInfo = card => (card ? { state: card.state, model: card.model, effort: card.effort ?? null, context: card.context, contextWindow: card.contextWindow } : null)
 
+/** A dashboard task nothing works on: the user stopped it, or its orchestrator is gone, as after a reboot. */
+const isStopped = (task, live) => isChatTask(task) && task.phase !== 'done' && (Boolean(task.paused) || (live !== null && !byName(live).has(chatName(task.taskDir))))
+
 /** One task, short: for lists. */
 export function taskSummary(task, events, live) {
   const abandoned = events.some(event => event.type === 'task.abandoned')
   const done = task.phase === 'done'
   const names = byName(live)
-  // The user has to act: a worker waits on a prompt, or a loop reached its limit and only they can go on.
+  const asked = isChatTask(task) && names.get(chatName(task.taskDir))?.agent_status === 'blocked'
+  // The user has to act: the spec or the plan waits, the dashboard's orchestrator asked something, a worker waits on a prompt, or a loop reached its limit and only they can go on.
   const waiting =
     !done &&
-    (Object.values(task.agents ?? {}).some(agent => names.get(agent.name)?.agent_status === 'blocked') || handedOff(task).some(([, step]) => step.reason?.startsWith('limit')))
-  const status = done ? (abandoned ? 'abandoned' : 'done') : waiting ? 'needs-you' : 'running'
+    (asked || waitingApproval(task.run) || Object.values(task.agents ?? {}).some(agent => names.get(agent.name)?.agent_status === 'blocked') || handedOff(task).some(([, step]) => step.reason?.startsWith('limit')))
+  const status = done ? (abandoned ? 'abandoned' : 'done') : task.paused ? 'stopped' : waiting ? 'needs-you' : isStopped(task, live) ? 'stopped' : 'running'
   const end = done ? finishedAt(events) : null
   const goal = requirementsGoal(task)
   return {
@@ -179,6 +186,8 @@ export function taskSummary(task, events, live) {
     title: titleOf(goal) ?? task.slug,
     goal,
     status,
+    // What the user is needed for, in a few words.
+    needs: status !== 'needs-you' ? null : waitingApproval(task.run) ? `The ${waitingApproval(task.run) === 'spec-approval' ? 'spec' : 'plan'} is ready for your approval` : asked ? 'The orchestrator asked you something' : 'Only you can decide how it goes on',
     phase: task.phase,
     round: task.round,
     branch: task.worktrees?.[0]?.branch ?? null,
@@ -214,13 +223,14 @@ function agentCards(task, events, live, tokens, config, styles) {
   return roles.map(role => {
     const known = role === 'orchestrator' ? null : task.agents?.[role]
     // With enkid the orchestrator is a pi session, not a worker: it is there as long as the task is open.
-    const herdr = role === 'orchestrator' ? (process.env.ENKI_BACKEND === 'herdr' ? (live ?? []).find(agent => agent.pane_id === task.orchestratorPane) : { agent_status: 'idle' }) : known && names.get(known.name)
+    const herdr = role === 'orchestrator' ? (isChatTask(task) ? names.get(chatName(task.taskDir)) : process.env.ENKI_BACKEND === 'herdr' ? (live ?? []).find(agent => agent.pane_id === task.orchestratorPane) : { agent_status: 'idle' }) : known && names.get(known.name)
     let state
     if (role !== 'orchestrator' && !known) state = 'not-started'
     else if (done) state = 'done'
     else if (herdr) state = STATES[herdr.agent_status] ?? 'idle'
-    else if (role === 'orchestrator' || live === null) state = 'stopped'
-    else state = 'error'
+    else if (role === 'orchestrator' || live === null || isStopped(task, live)) state = 'stopped'
+    // A dashboard task that was resumed gets a lost worker back when it has work for it: only one at work is missed.
+    else state = isChatTask(task) && task.run?.steps[role]?.status !== 'running' ? 'stopped' : 'error'
     const sessions = role === 'orchestrator' ? orchestratorSessions(events) : [known?.session].filter(Boolean)
     const found = sessions.map(session => tokens.session(session)).filter(Boolean)
     const usage = found.reduce((sum, item) => addUsage(sum, item.usage), emptyUsage())
@@ -302,6 +312,12 @@ function feedLine(event, styles) {
       return ['orchestrator', d.results.map(result => (result.committed ? `committed to branch ${result.branch}` : `left branch ${result.branch} empty`)).join(', ')]
     case 'task.abandoned':
       return ['orchestrator', 'abandoned the task']
+    case 'task.paused':
+      return ['orchestrator', 'was stopped by the user, with everything it had running']
+    case 'task.rebound':
+      return ['orchestrator', 'changed: another conversation took the task over']
+    case 'task.resumed':
+      return ['orchestrator', `went on${d.wait?.length ? `, with ${d.wait.map(label).join(' and ')} where they were` : ''}`]
     default:
       return null
   }
@@ -319,7 +335,8 @@ function feed(events, styles) {
 function alerts(task, events, cards) {
   const list = []
   for (const card of cards) {
-    if (card.state === 'needs-you') list.push({ kind: 'warning', word: 'Needs you:', text: `${card.label} is waiting on a prompt in its pane.` })
+    // A spec or plan that waits has an alert of its own.
+    if (card.state === 'needs-you' && !(card.role === 'orchestrator' && waitingApproval(task.run))) list.push({ kind: 'warning', word: 'Needs you:', text: card.role === 'orchestrator' && isChatTask(task) ? 'The orchestrator asked you something.' : `${card.label} is waiting on a prompt in its pane.` })
     if (card.state === 'error') list.push({ kind: 'danger', word: 'Error:', text: `${card.label} is no longer running, but the task is still open.` })
   }
   const verify = task.verify
@@ -333,7 +350,7 @@ function alerts(task, events, cards) {
     else list.push({ kind: 'warning', word: 'With the orchestrator:', text: `${who} handed its work over (${step.reason}).` })
   }
   const waiting = task.phase !== 'done' ? waitingApproval(task.run) : null
-  if (waiting) list.push({ kind: 'warning', word: 'Needs you:', text: `The ${waiting === 'spec-approval' ? 'spec' : 'plan'} is ready for your approval, in the orchestrator’s terminal.` })
+  if (waiting) list.push({ kind: 'warning', word: 'Needs you:', text: `The ${waiting === 'spec-approval' ? 'spec' : 'plan'} is ready for your approval${isChatTask(task) ? '' : ', in the orchestrator’s terminal'}.` })
   const lastCommitFailure = events.findLast(event => event.type === 'worktree.commit_failed')
   if (lastCommitFailure && task.phase !== 'done') list.push({ kind: 'danger', word: 'Error:', text: 'The final commit failed. A git hook may have refused it.' })
   return list
@@ -403,11 +420,12 @@ export function taskDetail(project, taskId, live, tokens) {
   const steps = (task.steps ?? []).map(step => ({ ...step, status: shownStatus(step, task, events), label: labelOf(styles, step.owner) }))
   return {
     ...taskSummary(task, events, live),
-    now: nowLine(task, cards, styles),
+    now: isStopped(task, live) ? 'Nothing works on it until you resume it' : nowLine(task, cards, styles),
     project: { id: project.id, name: project.name },
     agents: cards,
     roles: styles,
     workflow: workflowView(task, styles, cards),
+    dashboard: isChatTask(task),
     steps,
     feed: feed(events, styles),
     alerts: alerts(task, events, cards),

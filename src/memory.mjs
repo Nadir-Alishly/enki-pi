@@ -266,30 +266,64 @@ function conflicts(path) {
   return files
 }
 
+const NOTES = /^(map|notes|unmapped)\/|^notes\.md$/
+const OLD_NOTES = /^notes(\.md$|\/)/
+const MARKER = /^(<{7}|>{7}) /m
+const CONFLICT = /^<{7} .*\n([\s\S]*?)(?:^\|{7}.*\n[\s\S]*?)?^={7}\n([\s\S]*?)^>{7} .*\n?/gm
+const prefixed = (sign, text) => text.replace(/\n$/, '').split('\n').map(line => `${sign}${line}`).join('\n')
+
 /**
- * A branch from before the map changed the old notes, and the map has since replaced them: git calls
- * that a conflict, as one side deleted the file. The notes stay deleted, and what the branch changed
- * in them is kept in unmapped/, for the next task to fold into the map. Returns the files it settled.
+ * Notes that two branches changed in the same place never stop a task: `target`'s version stays, and what
+ * `branch` had instead is kept in unmapped/, for the next task to fold in. The old notes stay deleted
+ * once a map has replaced them, whichever side still changed them. repo.json and playbook.md are left as
+ * conflicts: they hold commands and rules, where a wrong pick breaks tasks. Returns the files
+ * that left something out.
  */
-function settleOldNotes(path, branch) {
-  if (!existsSync(join(path, 'map', 'README.md'))) return []
-  const settled = [...conflicts(path)].filter(([file, stage]) => /^notes(\.md$|\/)/.test(file) && stage[1] && Boolean(stage[2]) !== Boolean(stage[3]))
-  if (settled.length === 0) return []
-  const changes = settled.map(([file, stage]) => {
-    const diff = git(path, ['diff', '--no-color', '--no-ext-diff', '-U0', stage[1], stage[2] ?? stage[3]])
-    return `## ${file}\n\n${diff.slice(diff.indexOf('\n@@') + 1).replace(/^(@@ .*? @@).*$/gm, '$1')}\n`
-  })
-  const note = join(unmappedDir(path), `${safeName(branch)}.md`)
-  mkdirSync(dirname(note), { recursive: true })
-  writeFileSync(note, `# Not in the map yet\n\nWhat these old notes gained (+) and lost (-) beside the map, which replaced them. Merged with ${branch}.\n\n${changes.join('\n')}`)
-  for (const [file] of settled) git(path, ['rm', '-q', '-f', '--', file])
-  git(path, ['add', '--', relative(path, note)])
-  return settled.map(([file]) => file)
+function settleNotes(path, branch, target) {
+  const hasMap = existsSync(join(path, 'map', 'README.md'))
+  const sections = new Map()
+  for (const [file, stage] of conflicts(path)) {
+    if (!NOTES.test(file)) continue
+    const onDisk = join(path, file)
+    // What one side changed in a file the other has deleted, or all of it if they share no older version.
+    const changed = sha => {
+      if (!stage[1]) return prefixed('+', git(path, ['show', sha]))
+      const diff = git(path, ['diff', '--no-color', '--no-ext-diff', '-U0', stage[1], sha])
+      return diff.slice(diff.indexOf('\n@@') + 1).replace(/^(@@ .*? @@).*$/gm, '$1')
+    }
+    const replaced = hasMap && OLD_NOTES.test(file) && Boolean(stage[2]) !== Boolean(stage[3])
+    if (stage[2] && !replaced) {
+      const leftOut = []
+      const text = existsSync(onDisk) ? readFileSync(onDisk, 'utf8') : null
+      const kept = text?.replace(CONFLICT, (_, ours, theirs) => {
+        leftOut.push([ours && prefixed('-', ours), theirs && prefixed('+', theirs)].filter(Boolean).join('\n'))
+        return ours
+      })
+      if (kept && MARKER.test(kept)) continue // Not markers we can read: it stays a conflict.
+      if (leftOut.length > 0) {
+        writeFileSync(onDisk, kept)
+        sections.set(file, `Both changed the same lines. The file has ${target}'s (-), not ${branch}'s (+).\n\n${leftOut.join('\n\n')}`)
+      } else if (text !== null && !stage[3]) sections.set(file, `${branch} deleted or moved this file, and ${target} had changed it, so it stays.`)
+      git(path, ['add', '-A', '--', file])
+    } else {
+      const sha = stage[3] ?? stage[2]
+      if (sha) sections.set(file, `Deleted or moved, so what the other side changed in it (+ added, - removed) is not in the notes.\n\n${changed(sha)}`)
+      git(path, ['rm', '-q', '-f', '--', file])
+    }
+  }
+  if (sections.size > 0) {
+    const note = join(unmappedDir(path), `${safeName(branch)}.md`)
+    mkdirSync(dirname(note), { recursive: true })
+    const before = existsSync(note) ? readFileSync(note, 'utf8').trim() : ''
+    writeFileSync(note, `${before && `${before}\n\n`}# Not in the notes yet\n\nLeft out when memory from ${branch} was merged into ${target}.\n\n${[...sections].map(([file, text]) => `## ${file}\n\n${text}\n`).join('\n')}`)
+    git(path, ['add', '--', relative(path, note)])
+  }
+  return [...sections.keys()]
 }
 
-const settledNote = (settled, branch) => (settled.length ? ` The map replaced ${settled.join(', ')}, so what changed there is in unmapped/${safeName(branch)}.md, to fold into the map.` : '')
+const settledNote = (settled, branch, target) => (settled.length ? ` ${branch} and ${target} had both changed ${settled.join(', ')}: ${target}'s version stays, and what it lacks is in unmapped/${safeName(branch)}.md for the next task to fold in.` : '')
 
-/** Merges memory branch `branch` into `target` in a temporary checkout. A conflict is left for you. */
+/** Merges memory branch `branch` into `target` in a temporary checkout. Only a conflict in repo.json or playbook.md is left for you. */
 function mergeInto({ root, dir, name, target, branch, codeDir }) {
   ensureBranch(dir, target)
   const path = join(worktreesDir(root), 'memory-sync', safeName(name))
@@ -298,17 +332,23 @@ function mergeInto({ root, dir, name, target, branch, codeDir }) {
   git(dir, ['worktree', 'add', '-q', path, target])
   let settled = []
   try {
-    gitEnv(path, ['merge', '--no-edit', '-q', branch], identityEnv(codeDir))
-  } catch {
-    settled = settleOldNotes(path, branch)
-    if (settled.length > 0 && conflicts(path).size === 0) gitEnv(path, ['commit', '-q', '--no-edit'], identityEnv(codeDir))
+    gitEnv(path, ['-c', 'merge.conflictStyle=merge', 'merge', '--no-edit', '-q', branch], identityEnv(codeDir))
+  } catch (error) {
+    if (conflicts(path).size === 0) throw error // Not a conflict: git couldn't merge at all.
+    settled = settleNotes(path, branch, target)
+    if (conflicts(path).size === 0) gitEnv(path, ['commit', '-q', '--no-edit'], identityEnv(codeDir))
     else {
       writeJsonAtomic(syncState(root, name), { branch, target, path })
-      return { conflict: true, message: `${name}: memory from ${branch} conflicts with ${target}. Resolve the files in ${path}, then run enki memory sync again.` }
+      const files = [...conflicts(path).keys()]
+      const diff = git(path, ['diff', '--no-color', '--no-ext-diff'], { allowFail: true })
+      return {
+        conflict: true,
+        message: `${name}: ${branch} and ${target} both changed ${files.join(', ')} in enki's memory, and it holds commands or rules, so enki doesn't pick one. Your code is not affected. Resolve the files in ${path}, then run enki memory sync again.${settledNote(settled, branch, target)}${diff ? `\n\n${diff}` : ''}`,
+      }
     }
   }
   git(dir, ['worktree', 'remove', '--force', path])
-  return { conflict: false, note: settledNote(settled, branch) }
+  return { conflict: false, note: settledNote(settled, branch, target) }
 }
 
 /** Finishes a merge the user resolved, or reports that it's still waiting. */
@@ -320,7 +360,7 @@ function resumePending(root, name, dir, codeDir) {
     rmSync(file)
     return null
   }
-  const settled = settleOldNotes(pending.path, pending.branch)
+  const settled = settleNotes(pending.path, pending.branch, pending.target)
   // Git lists a file as conflicted until it's staged, so "resolved" means no conflict markers left. A file
   // one side deleted has no markers: it's resolved once it's gone, or staged to keep it.
   const unresolved = [...conflicts(pending.path)]
@@ -331,7 +371,7 @@ function resumePending(root, name, dir, codeDir) {
   gitEnv(pending.path, ['commit', '-q', '--no-edit'], identityEnv(codeDir))
   git(dir, ['worktree', 'remove', '--force', pending.path])
   rmSync(file)
-  return { blocked: false, message: `${name}: finished merging memory from ${pending.branch}.${settledNote(settled, pending.branch)}` }
+  return { blocked: false, message: `${name}: finished merging memory from ${pending.branch}.${settledNote(settled, pending.branch, pending.target)}` }
 }
 
 /** Has the code commit reached `branch`? By ancestry, or by the same patch (rebase, squash of one commit). */

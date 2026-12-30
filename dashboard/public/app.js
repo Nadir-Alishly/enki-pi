@@ -1,10 +1,13 @@
-// The Enki dashboard page. The project and task views are view-only; the settings page is the one
-// form, and it lives in settings.js. Everything agents or users wrote goes in as text, never as HTML.
+// The Enki dashboard page: its views, and the routes between them. Pages with something to type in (the chat, a new task,
+// settings, the studio) live in their own files. Everything agents or users wrote goes in as text, never as HTML.
 import { createAgents } from './agents.js'
+import { createChat } from './chat.js'
 import { arrowDefs, autoLayout, drawGraph } from './graph.js'
 import { createLibrary } from './library.js'
 import { createMap } from './map.js'
+import { createNotices } from './notices.js'
 import { createSettings } from './settings.js'
+import { createStart } from './start.js'
 import { createStudio } from './studio.js'
 
 /** A stripe for a patterned role, as QA's, in its own color. */
@@ -70,6 +73,7 @@ const AGENT_STATE = {
 const TASK_STATE = {
   running: { label: 'Running', color: 'var(--green)', pulse: true, ongoing: true },
   'needs-you': { label: 'Needs you', color: 'var(--yellow)', ongoing: true },
+  stopped: { label: 'Stopped', color: 'var(--ink-muted)', ongoing: true },
   done: { label: 'Done', color: 'var(--ink-muted)' },
   abandoned: { label: 'Abandoned', color: 'var(--danger)' },
 }
@@ -124,6 +128,7 @@ const settings = createSettings({
   svg: (...args) => svg(...args),
   chip: (...args) => chip(...args),
   getJson: path => getJson(path),
+  editKey: () => editKey(),
   learnRoles: styles => learnRoles(styles),
   libraryHref: id => libraryHref(id),
   // The sidebar's "N unsaved" badge follows the draft.
@@ -133,6 +138,27 @@ const settings = createSettings({
   },
 })
 
+const start = createStart({
+  h: (...args) => h(...args),
+  getJson: path => getJson(path),
+  postJson: (path, body) => postJson(path, body),
+  started: (project, task) => {
+    location.hash = taskHref(project, task)
+  },
+})
+
+const chat = createChat({
+  h: (...args) => h(...args),
+  getJson: (path, options) => getJson(path, options),
+  postJson: (path, body) => postJson(path, body),
+  readSetting,
+  saveSetting,
+  models: id => start.options(id),
+  onChange: () => render(),
+})
+
+const notices = createNotices({ readSetting, saveSetting, onChange: () => render() })
+
 const view = {
   projects: [],
   herdr: true,
@@ -140,6 +166,8 @@ const view = {
   task: null,
   error: null,
   connected: true,
+  // Whether this browser holds the key: without it, everything here is to look at.
+  unlocked: false,
   menuOpen: false,
   moreOpen: false,
   range: readSetting('range', 30),
@@ -295,6 +323,7 @@ function route() {
     project: parts[0] === 'p' ? parts[1] : null,
     task: parts[2] === 't' ? parts[3] : null,
     settings: parts[2] === 'settings',
+    start: parts[2] === 'new' ? { on: parts[3] ?? null } : null,
     library: parts[2] === 'library',
     map: parts[2] === 'map',
     edit: parts[2] === 'workflows' ? parts[3] ?? null : null,
@@ -305,6 +334,7 @@ function route() {
 
 const projectHref = id => `#/p/${encodeURIComponent(id)}`
 const taskHref = (project, task) => `${projectHref(project)}/t/${encodeURIComponent(task)}`
+const startHref = (id, on) => `${projectHref(id)}/new${on ? `/${encodeURIComponent(on)}` : ''}`
 const settingsHref = id => `${projectHref(id)}/settings`
 const libraryHref = id => `${projectHref(id)}/library`
 const mapHref = id => `${projectHref(id)}/map`
@@ -313,27 +343,38 @@ const agentHref = (id, agent) => `${agentsHref(id)}/${encodeURIComponent(agent)}
 const newAgentHref = id => `${projectHref(id)}/new-agent`
 const editHref = (id, workflow) => `${projectHref(id)}/workflows/${encodeURIComponent(workflow)}`
 
-let editToken = null
-/** A write through the dashboard's guard: JSON, from this page, with its edit token. */
+const editKey = () => readSetting('key', '')
+/** A write through the dashboard's guard: JSON, from this page, with the key this browser was unlocked with. */
 async function postJson(path, body) {
   try {
-    editToken ??= (await getJson('/api/session')).editToken
-    const response = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-enki-edit': editToken }, body: JSON.stringify(body) })
+    const response = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-enki-edit': editKey() }, body: JSON.stringify(body) })
     const parsed = await response.json().catch(() => ({}))
-    if (response.status === 403) editToken = null
     return { ok: response.ok, status: response.status, body: parsed }
   } catch (error) {
     return { ok: false, status: 0, body: { error: error.message } }
   }
 }
 
-async function getJson(path) {
-  const response = await fetch(path, { cache: 'no-store' })
+async function getJson(path, { signal } = {}) {
+  const response = await fetch(path, { cache: 'no-store', signal, headers: { 'x-enki-edit': editKey() } })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new Error(body.error ?? `HTTP ${response.status}`)
+    throw Object.assign(new Error(body.error ?? `HTTP ${response.status}`), { status: response.status })
   }
   return response.json()
+}
+
+/** The link `enki dashboard --open` opens carries a code: traded once for the key, which this browser keeps. */
+async function unlock() {
+  const match = /^#\/unlock\/(\w+)(\/.*)?$/.exec(location.hash)
+  if (match) {
+    history.replaceState(null, '', `#${match[2] ?? '/'}`)
+    const response = await fetch('/api/unlock', { method: 'POST', body: match[1] }).catch(() => null)
+    const body = await response?.json().catch(() => null)
+    if (body?.key) saveSetting('key', body.key)
+  }
+  view.unlocked = (await getJson('/api/session').catch(() => null))?.unlocked ?? view.unlocked
+  chat.unlock(view.unlocked)
 }
 
 let loading = 0
@@ -345,13 +386,14 @@ async function load() {
     const projectId = r.project ?? list.projects[0]?.id
     const entry = list.projects.find(p => p.id === projectId)
     // The settings page loads its own data, and keeps it while live updates come in.
-    const project = !entry ? null : r.settings || r.library || r.edit || r.agents || r.map ? { id: entry.id, name: entry.name } : await getJson(`/api/projects/${encodeURIComponent(projectId)}`)
+    const project = !entry ? null : r.settings || r.library || r.edit || r.agents || r.map || r.start ? { id: entry.id, name: entry.name } : await getJson(`/api/projects/${encodeURIComponent(projectId)}`)
     const task = project && r.task ? await getJson(`/api/projects/${encodeURIComponent(project.id)}/tasks/${encodeURIComponent(r.task)}`).catch(() => null) : null
     learnRoles(project?.roles)
     learnRoles(task?.roles)
     if (ticket !== loading) return
     // The map page keeps its own data, and reloads it when the project changes.
     if (project && r.map) map.refresh(project.id)
+    notices.look(list.projects, taskHref)
     Object.assign(view, { projects: list.projects, herdr: list.herdr, project, task, error: null })
   } catch (error) {
     if (ticket !== loading) return
@@ -415,10 +457,11 @@ function renderSidebar() {
         menu,
       ),
     )
+    if (view.unlocked) nodes.push(h('a', { class: 'btn btn--primary side__new', href: startHref(current.id), 'aria-current': r.start ? 'page' : null }, 'New task'))
     nodes.push(
       h(
         'a',
-        { class: 'navitem', href: projectHref(current.id), 'aria-current': r.task || r.settings || r.library || r.edit || r.agents || r.map ? null : 'page' },
+        { class: 'navitem', href: projectHref(current.id), 'aria-current': r.task || r.settings || r.library || r.edit || r.agents || r.map || r.start ? null : 'page' },
         svg(16, [['rect', { x: 1.5, y: 1.5, width: 13, height: 13 }], ['path', { d: 'M1.5 6.5h13M6.5 6.5v8' }]], { width: 1 }),
         'Project overview',
       ),
@@ -508,6 +551,14 @@ function renderSidebar() {
           h('span', { class: 'navitem__text' }, 'Project settings'),
           count > 0 && h('span', { class: 'navitem__badge' }, `${count} unsaved`),
         ),
+        notices.possible() &&
+          h(
+            'button',
+            { type: 'button', class: 'navitem navitem--button', role: 'switch', 'aria-checked': String(notices.on()), title: 'A desktop notification when a task needs you, while this page is open in a tab', onClick: () => notices.toggle() },
+            svg(16, [['path', { d: 'M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3' }]], { width: 1.2 }),
+            h('span', { class: 'navitem__text' }, 'Notifications'),
+            h('span', { class: 'navitem__state' }, notices.blocked() ? 'blocked' : notices.on() ? 'on' : 'off'),
+          ),
       ),
     )
   }
@@ -576,6 +627,7 @@ function shortModel(model) {
 /** Shown only when something is wrong with live updates. */
 function liveBadge() {
   if (!view.connected) return h('span', { class: 'pill pill--off', role: 'status' }, eye(), 'Reconnecting…')
+  if (!view.unlocked) return h('span', { class: 'pill', role: 'status', title: 'To start and steer tasks here, unlock this browser once: run ! enki dashboard --open in a pi session' }, eye(), 'View only')
   if (!view.herdr) return h('span', { class: 'pill pill--off', role: 'status', title: 'herdr could not be reached, so live agent states are unknown' }, eye(), 'herdr offline')
   return null
 }
@@ -712,7 +764,7 @@ function renderTask(task) {
       'div',
       { class: 'head' },
       h('div', { class: 'head__text' }, h('div', { class: 'crumbs' }, meta), h('h1', { title: task.goal ?? '' }, task.title), h('div', { class: 'crumbs' }, badge(state), phase && h('span', {}, phase), task.workflow && [h('span', { 'aria-hidden': 'true' }, '·'), h('span', {}, `Workflow: ${task.workflow.name}`)])),
-      liveBadge(),
+      h('div', { class: 'head__actions' }, liveBadge(), chat.controls(), view.unlocked && task.status === 'done' && task.branch && h('a', { class: 'btn btn--secondary', href: startHref(task.project.id, task.slug) }, 'Start follow-up'), chat.opener()),
     ),
     task.alerts.length > 0 && h('div', { class: 'alerts' }, task.alerts.map(alert => h('div', { class: `alert alert--${alert.kind}`, role: 'status' }, h('strong', {}, alert.word), h('span', {}, alert.text)))),
     stats([
@@ -810,7 +862,7 @@ function renderTask(task) {
   )
 
   // With a workflow, its graph is the team: each step shows its agent. Older tasks keep their cards.
-  return [header, task.workflow ? workflowGraph(task) : team, usageSection, plan, feed]
+  return [header, chat.confirming(), chat.document(), task.workflow ? workflowGraph(task) : team, usageSection, plan, feed]
 }
 
 // ---------- picking an agent ----------
@@ -1098,11 +1150,15 @@ function render() {
   const main = document.getElementById('main')
   renderSidebar()
   const r = route()
+  // The chat sits beside the page: it follows the task on it, and stays as it is while the page re-renders.
+  if (r.task && view.task && view.project) chat.show(view.project.id, view.task)
+  else chat.hide()
   let content
   if (view.error && !view.project) content = [h('h1', {}, 'Enki'), h('p', { class: 'empty' }, `The dashboard couldn't load its data: ${view.error}`)]
-  else if (view.projects.length === 0) content = [h('h1', {}, 'Enki'), h('p', { class: 'empty' }, 'No enki projects yet. Run /enki:init in a project, then ask the orchestrator for a task. Projects show up here after their first task.')]
+  else if (view.projects.length === 0) content = [h('h1', {}, 'Enki'), h('p', { class: 'empty' }, 'No enki projects yet. Run /enki-init in a project: it shows up here right away.')]
   else if (!view.project) content = [h('h1', {}, 'Not found'), h('p', { class: 'empty' }, 'That project is not registered with enki on this computer. ', h('a', { href: '#/' }, 'Go to the first project'))]
   else if (r.task && !view.task) content = [h('h1', {}, 'Not found'), h('p', { class: 'empty' }, 'That task is not in this project. ', h('a', { href: projectHref(view.project.id) }, 'Back to the project'))]
+  else if (r.start) content = [start.mount(view.project.id, view.project.name, r.start.on)]
   else if (r.settings) content = [settings.mount(view.project.id, view.project.name)]
   else if (r.library) content = [library.mount(view.project.id, view.project.name)]
   else if (r.edit) content = [studio.mount(view.project.id, r.edit)]
@@ -1115,11 +1171,26 @@ function render() {
   main.classList.toggle('mainpane--map', Boolean(r.map && view.project))
   // The canvas gets the whole width: the studio has its own way back.
   document.querySelector('.shell')?.classList.toggle('shell--studio', Boolean(r.edit && view.project))
-  const nodes = content.filter(Boolean)
-  if (!(nodes.length === 1 && main.childElementCount === 1 && main.firstElementChild === nodes[0])) main.replaceChildren(...nodes)
+  swap(main, content.filter(Boolean))
   applyFocus()
   fitTasks()
-  document.title = r.settings && view.project ? `Settings · ${view.project.name} · Enki` : (r.library || r.edit) && view.project ? `Workflows · ${view.project.name} · Enki` : r.agents && view.project ? `Agents · Enki` : r.map && view.project ? `Map · ${view.project.name} · Enki` : view.task ? `${view.task.title} · Enki` : view.project ? `${view.project.name} · Enki` : 'Enki dashboard'
+  const needed = view.projects.reduce((sum, project) => sum + project.needsYou, 0)
+  document.title = (needed ? `(${needed}) ` : '') + pageTitle(r)
+}
+
+function pageTitle(r) {
+  return r.start && view.project ? `New task · ${view.project.name} · Enki` : r.settings && view.project ? `Settings · ${view.project.name} · Enki` : (r.library || r.edit) && view.project ? `Workflows · ${view.project.name} · Enki` : r.agents && view.project ? `Agents · Enki` : r.map && view.project ? `Map · ${view.project.name} · Enki` : view.task ? `${view.task.title} · Enki` : view.project ? `${view.project.name} · Enki` : 'Enki dashboard'
+}
+
+/** Replaces an element's children, without touching the ones that stay: moving one would drop the focus and what is selected in it. */
+function swap(parent, nodes) {
+  const kept = new Set(nodes)
+  for (const child of [...parent.childNodes]) if (!kept.has(child)) child.remove()
+  let at = parent.firstChild
+  for (const node of nodes) {
+    if (node === at) at = at.nextSibling
+    else parent.insertBefore(node, at)
+  }
 }
 
 function connect() {
@@ -1168,5 +1239,7 @@ document.addEventListener('keydown', event => {
 // Relative times ("5m ago") and running elapsed times move on even when nothing else changes.
 setInterval(render, 30000)
 
-load()
+document.querySelector('.shell').append(chat.root)
+window.addEventListener('hashchange', () => location.hash.startsWith('#/unlock/') && unlock().then(load))
+unlock().then(load)
 connect()

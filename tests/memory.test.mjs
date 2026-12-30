@@ -326,39 +326,80 @@ test('private mode: a memory-only change goes straight onto the base branch', ()
   assert.match(memoryNotes(p), /Start command learned/)
 })
 
-test('private mode: a conflict stops with a path, and a rerun finishes it', () => {
+/** Tasks one and two, both merged in the code, each of which made its own change to the memory files. */
+function twoMerged(change) {
   const p = project({ memory: 'private' })
+  const tree = join(p.base, 'dev-rules')
+  git(join(p.root, '.enki-pi/memory/web'), 'worktree', 'add', '-q', tree, 'dev')
+  writeFileSync(join(tree, 'playbook.md'), 'The first rule.\n')
+  git(tree, 'add', '-A')
+  git(tree, 'commit', '-qm', 'rules')
+  git(join(p.root, '.enki-pi/memory/web'), 'worktree', 'remove', '--force', tree)
   for (const [slug, pane] of [['one', 'w1:a'], ['two', 'w1:b']]) {
     start(p, slug, pane)
     const repo = taskRepo(p, slug)
     writeFileSync(join(repo.workdir, 'src', `${slug}.js`), `${slug}\n`)
-    writeFileSync(join(repo.memoryDir, 'notes.md'), `# web notes\n\nThe fact is ${slug}.\n`)
+    change(repo.memoryDir, slug)
     finish(p, slug, { HERDR_PANE_ID: pane })
   }
   git(p.repo('web'), 'merge', '-q', '--no-edit', 'one')
   git(p.repo('web'), 'merge', '-q', '--no-edit', 'two')
+  return p
+}
+
+test('private mode: two tasks that changed the same notes never stop a new one', () => {
+  const p = twoMerged((dir, slug) => writeFileSync(join(dir, 'notes.md'), `# web notes\n\nThe fact is ${slug}.\n`))
+  // The user's own git settings mustn't change what enki reads.
+  git(join(p.root, '.enki-pi/memory/web'), 'config', 'merge.conflictStyle', 'diff3')
+  const started = p.enki(['task', 'new', 'three'], { HERDR_PANE_ID: 'w1:c' })
+  assert.equal(started.code, 0, started.err)
+  assert.match(p.enki(['status'], { HERDR_PANE_ID: 'w1:c' }).out, /unmapped\/two\.md: notes to fold into the map/)
+  assert.equal(memoryNotes(p), '# web notes\n\nThe fact is one.')
+  const left = readFileSync(join(taskRepo(p, 'three').memoryDir, 'unmapped/two.md'), 'utf8')
+  assert.match(left, /^-The fact is one\.\n\+The fact is two\.$/m)
+  assert.match(p.enki(['memory', 'sync']).out, /up to date/)
+})
+
+test('private mode: notes one task deleted and another changed is settled too', () => {
+  const p = twoMerged((dir, slug) => (slug === 'one' ? git(dir, 'rm', '-q', 'notes.md') : writeFileSync(join(dir, 'notes.md'), 'Learned in two.\n')))
+  const synced = p.enki(['memory', 'sync'])
+  assert.equal(synced.code, 0, synced.out)
+  assert.ok(!devFiles(p).includes('notes.md'))
+  assert.match(git(join(p.root, '.enki-pi/memory/web'), 'show', 'dev:unmapped/two.md'), /^\+Learned in two\.$/m)
+})
+
+test('private mode: a conflict in the commands or rules stops, shows both versions, and a rerun finishes it', () => {
+  const p = twoMerged((dir, slug) => {
+    writeFileSync(join(dir, 'playbook.md'), `The rule is ${slug}.\n`)
+    writeFileSync(join(dir, 'notes.md'), `The fact is ${slug}.\n`)
+  })
   const first = p.enki(['memory', 'sync'])
   assert.equal(first.code, 1)
+  assert.match(first.out, /both changed playbook\.md in enki's memory/)
+  assert.match(first.out, /The rule is one\.[\s\S]*The rule is two\./)
   const path = /Resolve the files in (\S+), then/.exec(first.out)[1]
-  assert.match(readFileSync(join(path, 'notes.md'), 'utf8'), /<<<<<<</)
+  assert.match(readFileSync(join(path, 'playbook.md'), 'utf8'), /<<<<<<</)
   assert.match(p.enki(['memory', 'sync']).out, /still has conflicts/)
   assert.notEqual(p.enki(['task', 'new', 'three'], { HERDR_PANE_ID: 'w1:c' }).code, 0, 'no task starts from half-merged memory')
-  writeFileSync(join(path, 'notes.md'), '# web notes\n\nThe facts are one and two.\n')
+  writeFileSync(join(path, 'playbook.md'), 'The rules are one and two.\n')
   const done = p.enki(['memory', 'sync'])
   assert.equal(done.code, 0, done.out)
   assert.match(done.out, /finished merging memory/)
-  assert.match(memoryNotes(p), /one and two/)
+  const memory = join(p.root, '.enki-pi/memory/web')
+  assert.match(git(memory, 'show', 'dev:playbook.md'), /one and two/)
+  assert.match(memoryNotes(p), /The fact is one/)
+  assert.match(git(memory, 'show', 'dev:unmapped/two.md'), /^\+The fact is two\.$/m)
 })
 
 /** Private memory where dev's map replaced notes.md, and a task from before it, now merged, changed them. */
-function mapBesideOldNotes(withMap = true) {
+function mapBesideOldNotes() {
   const p = project({ memory: 'private' })
   const pane = start(p, 'demo')
   taskWithNote(p, 'demo', pane, 'Learned in demo.')
   finish(p, 'demo', pane)
   const tree = join(p.base, 'dev-memory')
   git(join(p.root, '.enki-pi/memory/web'), 'worktree', 'add', '-q', tree, 'dev')
-  if (withMap) writeMap(tree)
+  writeMap(tree)
   git(tree, 'rm', '-q', 'notes.md')
   git(tree, 'add', '-A')
   git(tree, 'commit', '-qm', 'map')
@@ -396,21 +437,21 @@ test('private mode: a merge left half-done by an older enki is settled too', () 
   writeFileSync(join(p.root, '.enki-pi/memory/web.sync.json'), JSON.stringify({ branch: 'demo', target: 'dev', path }))
   const result = p.enki(['memory', 'sync'])
   assert.equal(result.code, 0, result.out)
-  assert.match(result.out, /finished merging memory from demo\. The map replaced notes\.md.*unmapped\/demo\.md/)
+  assert.match(result.out, /finished merging memory from demo\. demo and dev had both changed notes\.md.*unmapped\/demo\.md/)
   assert.ok(!devFiles(p).includes('notes.md') && devFiles(p).includes('unmapped/demo.md'))
 })
 
-test('private mode: a file one side deleted stays a conflict until someone decides', () => {
-  const p = mapBesideOldNotes(false)
+test('private mode: commands or rules one side deleted stay a conflict until someone decides', () => {
+  const p = twoMerged((dir, slug) => (slug === 'one' ? git(dir, 'rm', '-q', 'playbook.md') : writeFileSync(join(dir, 'playbook.md'), 'The rule is two.\n')))
   const first = p.enki(['memory', 'sync'])
   assert.equal(first.code, 1)
   const path = /Resolve the files in (\S+), then/.exec(first.out)[1]
   const again = p.enki(['memory', 'sync'])
   assert.equal(again.code, 1, 'no conflict markers does not mean resolved')
-  assert.match(again.out, /notes\.md \(deleted on one side/)
-  git(path, 'add', 'notes.md')
+  assert.match(again.out, /playbook\.md \(deleted on one side/)
+  git(path, 'add', 'playbook.md')
   assert.equal(p.enki(['memory', 'sync']).code, 0)
-  assert.match(memoryNotes(p), /Learned in demo/)
+  assert.match(git(join(p.root, '.enki-pi/memory/web'), 'show', 'dev:playbook.md'), /The rule is two/)
 })
 
 test('private mode: enki memory merge takes a task\'s memory by hand', () => {

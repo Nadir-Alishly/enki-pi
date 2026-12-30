@@ -131,7 +131,7 @@ export default function (pi: ExtensionAPI) {
       const found = waitingDocument({ root })
       if (typeof found === 'string') return ctx.ui.notify(found, 'warning')
       const result = await present({ root, kind: found.kind, ui: ctx.ui, hasUI: ctx.hasUI, mode: ctx.mode, kit: ctx.mode === 'tui' ? await import('@earendil-works/pi-tui') : null })
-      pi.sendUserMessage(`(I used /enki-approve.) ${result}`)
+      pi.sendUserMessage(`(I used /enki-approve.) ${result}`, ctx.isIdle?.() === false ? { deliverAs: 'followUp' } : undefined)
     },
   })
 

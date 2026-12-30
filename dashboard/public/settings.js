@@ -100,9 +100,8 @@ function problemsOf(draft, changes, catalog) {
 // The server names a few problems by a broader path than the field that shows them.
 const fieldOf = path => ({ ports: 'ports.to', memory: 'worktrees' })[path] ?? path
 
-export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = () => {}, libraryHref = () => '#/' }) {
+export function createSettings({ h, svg, chip, getJson, editKey, onDirty, learnRoles = () => {}, libraryHref = () => '#/' }) {
   const stores = new Map()
-  let editToken = null
 
   const icon = {
     info: () => svg(18, [['circle', { cx: 8, cy: 8, r: 6.5 }], ['path', { d: 'M8 7.2v4.3M8 4.8v.1' }]], { stroke: 'var(--lavender)', width: 1.4 }),
@@ -111,11 +110,6 @@ export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = ()
     plus: () => svg(12, [['path', { d: 'M8 2.5v11M2.5 8h11' }]], { width: 1.6 }),
     eye: () => svg(16, [['path', { d: 'M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z' }], ['circle', { cx: 8, cy: 8, r: 2 }]], { width: 1.3 }),
     lock: () => svg(12, [['rect', { x: 3, y: 7, width: 10, height: 7 }], ['path', { d: 'M5 7V5a3 3 0 0 1 6 0v2' }]], { width: 1.5 }),
-  }
-
-  async function token() {
-    if (!editToken) editToken = (await getJson('/api/session')).editToken
-    return editToken
   }
 
   function store(id) {
@@ -592,7 +586,7 @@ export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = ()
     try {
       response = await fetch(`/api/projects/${encodeURIComponent(s.id)}/settings`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-enki-edit': await token() },
+        headers: { 'content-type': 'application/json', 'x-enki-edit': editKey() },
         body: JSON.stringify({ base: s.data.hash, changes }),
       })
       body = await response.json().catch(() => ({}))
@@ -618,8 +612,7 @@ export function createSettings({ h, svg, chip, getJson, onDirty, learnRoles = ()
       s.ui.summary = true
       if (loose.length) s.ui.failed = loose.join(' ')
     } else if (response?.status === 403) {
-      editToken = null
-      s.ui.failed = 'The dashboard refused the save. Reload this browser page and try again.'
+      s.ui.failed = body.error ?? 'The dashboard refused the save.'
     } else s.ui.failed = `Saving failed: ${body.error ?? `HTTP ${response?.status}`}`
     update(s, { edited: false })
     if (s.ui.summary) summary.focus()

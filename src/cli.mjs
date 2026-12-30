@@ -10,7 +10,7 @@ import { loadProjectConfig, loadTaskConfig, migrate, MemoryError, readMainMemory
 import { listsAreas } from './map.mjs'
 
 const loadConfigDefaults = () => ({ ...DEFAULTS, browser: { ...DEFAULTS.browser } })
-import { DashboardError, dashboardDisabled, dashboardStatus, dashboardUrl, ensureDashboard, stopDashboard } from './dashboard.mjs'
+import { DashboardError, dashboardDisabled, dashboardStatus, dashboardUrl, ensureDashboard, stopDashboard, unlockLink } from './dashboard.mjs'
 import * as herdr from './herdr.mjs'
 import * as playwright from './playwright.mjs'
 import * as task from './task.mjs'
@@ -35,7 +35,7 @@ async function readStdin() {
 const USAGE = `enki: orchestration for pi
 
 Setup     enki doctor | enki init | enki validate | enki skills [--available]
-Task      enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|branch>]
+Task      enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|branch>] [--request <file>]
           enki resume <slug> | enki status
 Team      enki team start | enki start <step>
 Work      enki next | enki ask <step> <brief-file> [--step <n>[,<n>…]] [--report <file>] [--timeout <ms>]
@@ -54,6 +54,7 @@ Workflows enki workflow list | show <id> | use <id> | copy <id> <new-id> [--to l
 Agents    enki agent list | show <id> | copy <id> <new-id> | export <id> [--out <file>]
           enki agent validate <file> | import <file> --by user
 Workers   enki daemon stop|status (enkid owns the pi workers)
+Stop      enki pause | enki unpause [--carry-on] (the dashboard's Stop and Resume)
 Dashboard enki dashboard [--open] | enki dashboard status|stop|link
 Browser   enki playwright status | enki playwright install [--browser]
 
@@ -100,6 +101,8 @@ const OPTIONS = {
   on: { type: 'string' },
   to: { type: 'string' },
   out: { type: 'string' },
+  request: { type: 'string' },
+  'carry-on': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 }
 
@@ -229,7 +232,8 @@ async function dashboard(args, flags) {
     if (!flags.quiet) console.log(`${said}: ${result.url}`)
     // From an orchestrator's pane, straight to its task's page.
     const found = flags.open ? boundTask(flags.task) : null
-    if (flags.open) await openInBrowser(found ? taskPage(result.url, found) : result.url)
+    // The link unlocks the browser it opens in, once.
+    if (flags.open) await openInBrowser(await unlockLink(found ? taskPage(result.url, found) : result.url))
   } catch (error) {
     if (flags.quiet) return EXIT.failed
     throw error
@@ -306,8 +310,8 @@ const commands = {
     console.log(lines.length > 0 ? lines.join('\n') : 'None found.')
   },
   async task(args, flags) {
-    if (args[0] !== 'new' || !args[1]) throw new EnkiError('Usage: enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|branch>]', EXIT.usage)
-    const state = await task.newTask({ root: requireRoot(), name: args[1], repoNames: flags.repo ?? [], workflow: flags.workflow ?? null, on: flags.on ?? null })
+    if (args[0] !== 'new' || !args[1]) throw new EnkiError('Usage: enki task new <name> [--repo <name>]... [--workflow <id>] [--on <task|branch>] [--request <file>]', EXIT.usage)
+    const state = await task.newTask({ root: requireRoot(), name: args[1], repoNames: flags.repo ?? [], workflow: flags.workflow ?? null, on: flags.on ?? null, request: flags.request ? readFileSync(flags.request, 'utf8') : null })
     const running = Object.values(state.agents).map(agent => agent.name)
     console.log(
       [
@@ -439,6 +443,14 @@ const commands = {
     if (bound?.run?.steps[args[0]]?.status === 'handed-off') return console.log(task.resumeHandedOff({ root, slug: flags.task, step: args[0], note: flags.note, by: flags.by }))
     if (flags.note !== undefined) throw new EnkiError(`${args[0]} isn't a step that's with you, so there's nothing to resume with a note.`)
     console.log(await task.resume({ root, slug: args[0] }))
+  },
+  // The dashboard's Stop and Resume.
+  async pause(args, flags) {
+    await task.pause({ root: requireRoot(), slug: flags.task })
+    console.log('Stopped.')
+  },
+  async unpause(args, flags) {
+    console.log(JSON.stringify(await task.unpause({ root: requireRoot(), slug: flags.task, carryOn: flags['carry-on'] })))
   },
   async phase(args, flags) {
     const { phase, notes } = await task.setPhase({ root: requireRoot(), slug: flags.task, phase: args[0], abandon: flags.abandon, by: flags.by })

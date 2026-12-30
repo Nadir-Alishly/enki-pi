@@ -2,11 +2,14 @@
 import { closeSync, mkdirSync, openSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
+import { orchestrators } from './orchestrators.mjs'
 import { enkiHome } from './state.mjs'
 import { lastReply } from './transcript.mjs'
 import { startWorker } from './workers.mjs'
 
 export const socketPath = () => join(enkiHome(), 'enkid.sock')
+/** Raised when the dashboard needs something of enkid it didn't have. */
+export const CHAT_VERSION = 2
 const IDLE_EXIT_MS = () => Number(process.env.ENKI_DAEMON_IDLE_MS) || 10 * 60 * 1000
 
 const alive = () =>
@@ -42,6 +45,7 @@ async function startingAlone(fn) {
 /** Serves until shut down, or until it has had no workers for a while. */
 export async function serve() {
   const agents = new Map() // name -> { worker, status: 'idle' | 'working', error, session, active }
+  const chats = orchestrators() // the dashboard's
   let lastBusy = Date.now()
 
   const status = name => {
@@ -86,23 +90,34 @@ export async function serve() {
   }
 
   const routes = {
-    health: () => ({ pid: process.pid }),
+    // `chat` says what this enkid can do for the dashboard: one started before an update can't do all of it.
+    health: () => ({ pid: process.pid, chat: CHAT_VERSION }),
     start,
-    list: () => ({ agents: [...agents.keys()].flatMap(name => (status(name) ? [{ name, ...status(name) }] : [])) }),
+    list: () => ({ agents: [...agents.keys()].flatMap(name => (status(name) ? [{ name, ...status(name) }] : [])).concat(chats.live()) }),
     get: ({ name }) => ({ agent: status(name) }),
     prompt,
     wait,
     read: ({ name, lines }) => ({ text: (lastReply(agents.get(name)?.session) ?? agents.get(name)?.worker.stderr().trim() ?? '').split('\n').slice(-lines).join('\n') }),
+    /** Interrupts a worker, as Escape would: its conversation stays, and it can be told to go on. */
+    async abort({ name }) {
+      const agent = agents.get(name)
+      if (!status(name)) return {}
+      await agent.worker.send({ type: 'abort' })
+      // The prompt it was on has to come back first, or what is sent next would be taken for part of it.
+      for (let tries = 0; tries < 100 && agent.status === 'working' && status(name); tries++) await new Promise(done => setTimeout(done, 50))
+      return {}
+    },
     async stop({ name }) {
       await agents.get(name)?.worker.stop()
       agents.delete(name)
       return {}
     },
     async shutdown() {
-      await Promise.all([...agents.keys()].map(name => routes.stop({ name })))
+      await Promise.all([chats.stopAll(), ...[...agents.keys()].map(name => routes.stop({ name }))])
       setTimeout(() => process.exit(0), 50)
       return {}
     },
+    ...chats.routes,
   }
 
   const server = createServer((request, response) => {
@@ -134,7 +149,7 @@ export async function serve() {
 
   // It never exits while it owns a worker; with none it leaves after a quiet spell.
   const timer = setInterval(() => {
-    if ([...agents.keys()].some(name => status(name))) lastBusy = Date.now()
+    if (chats.live().length > 0 || [...agents.keys()].some(name => status(name))) lastBusy = Date.now()
     else if (Date.now() - lastBusy > IDLE_EXIT_MS()) process.exit(0)
   }, 1000)
   timer.unref()

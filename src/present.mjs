@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordApproval } from './approval.mjs'
+import { APPROVE, CHANGE_PLAN, CHANGE_SPEC, OTHER } from './choices.mjs'
 import { resolveTask } from './state.mjs'
 import { planReport, planCheck, specReport, waitingApproval } from './workflow.mjs'
 
@@ -92,12 +93,15 @@ export function chooser({ title, body = '', options, selected = 0, kit = null })
 
 /** The label the user took, or undefined. Only a terminal can draw the chooser: any other client gets pi's list, with the body in its title. */
 async function pick({ ui, mode, kit, kind, title, body = '', options, selected }) {
-  if (mode !== 'tui') return ui.select(body ? `${title}\n\n${body}` : title, options.map(option => option.label), { blockedKind: kind })
+  if (mode !== 'tui') {
+    // A plain list has no room for a description but the option's own next line.
+    const rows = options.map(({ label, description }) => (description ? `${label}\n${description}` : label))
+    const chosen = await ui.select(body ? `${title}\n\n${body}` : title, rows, { blockedKind: kind })
+    return options[rows.indexOf(chosen)]?.label
+  }
   const index = await ui.custom(chooser({ title, body, options, selected, kit }), { blocked: { kind, message: title.split('\n')[0] } })
   return options[index]?.label
 }
-
-const OTHER = 'Type my own answer'
 
 /** Up to four questions, each answered by picking an option or typing. Returns the lines for the orchestrator. */
 export async function askQuestions({ questions, ui, hasUI, mode = 'tui', kit = null }) {
@@ -132,15 +136,13 @@ export async function present({ kind, ui, hasUI, mode = 'tui', kit = null, env =
   if (!hasUI) return 'Approval needs an interactive session: nobody can be asked here, so nothing was recorded.'
 
   const name = found.kind === 'spec' ? 'Spec' : 'Plan'
-  const approve = 'Yes, approve'
-  const changeSpec = 'No, change the spec'
-  const options = (found.kind === 'spec' ? [approve, changeSpec] : [approve, 'No, change the plan', changeSpec]).map(label => ({ label }))
+  const options = (found.kind === 'spec' ? [APPROVE, CHANGE_SPEC] : [APPROVE, CHANGE_PLAN, CHANGE_SPEC]).map(label => ({ label }))
   const choice = await pick({ ui, mode, kit, kind: 'permission', title: `${name} for task ${found.task.slug}`, body: found.text, options, selected: -1 })
   if (!choice) return 'The user closed the dialog without deciding. Nothing was recorded. Ask them what they want.'
-  if (choice === approve) return recordApproval({ root, text: found.text, env }) ?? 'Nothing was recorded: the task had already moved on.'
+  if (choice === APPROVE) return recordApproval({ root, text: found.text, env }) ?? 'Nothing was recorded: the task had already moved on.'
 
   const feedback = (await ui.editor('What should change?', ''))?.trim()
   if (!feedback) return 'The user did not say what to change. Nothing was recorded. Ask them.'
-  const target = found.kind === 'spec' ? CHANGES.spec : choice === changeSpec ? CHANGES['plan-spec'] : CHANGES.plan
+  const target = found.kind === 'spec' ? CHANGES.spec : choice === CHANGE_SPEC ? CHANGES['plan-spec'] : CHANGES.plan
   return `The user asked for changes, and they go to ${target.who}. Their words: ${JSON.stringify(feedback)}\nPass them on with enki_handoff { action: "outcome", step: "${target.step}", outcome: "${target.outcome}", by: "user", note: <their words, as given> }, then brief the step again when enki_next says it is ready.`
 }

@@ -15,7 +15,7 @@ import { makeProject } from './helpers/harness.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const enkiBin = join(repoRoot, 'bin/enki')
-let nextPort = 47100 + Math.floor(Math.random() * 700)
+let nextPort = 46100 + Math.floor(Math.random() * 700) // Clear of the ports worktrees.test.mjs uses.
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
 /** A raw request, so the Host header can be anything. */
@@ -70,7 +70,9 @@ function dashboardFor(t, project, extra = {}) {
       }
     }
   })
-  return { port, env, fullEnv, run, health, infoPath, remember, pids, get: (path, options) => call(port, path, options) }
+  // What an unlocked browser holds.
+  const key = () => readFileSync(join(project.env.ENKI_HOME, 'dashboard-key'), 'utf8')
+  return { port, env, fullEnv, key, run, health, infoPath, remember, pids, get: (path, options) => call(port, path, options) }
 }
 
 /** Writes pi session entries into a session folder (a worker's) or file (the orchestrator's). */
@@ -382,7 +384,7 @@ test('settings save only from our own page, with its token, as JSON, over the la
   const dash = dashboardFor(t, project, { ENKI_PI_BIN: 'false' })
   dash.run()
   const origin = `http://localhost:${dash.port}`
-  const { editToken } = (await dash.get('/api/session')).json()
+  const editToken = dash.key()
   const read = (await dash.get('/api/projects/proj1/settings')).json()
   assert.equal(read.values.timeouts.coder, 30)
   assert.deepEqual([read.options.models.source, read.options.models.models], ['none', []], 'without pi, no models are offered')
@@ -437,7 +439,7 @@ test('the library is read openly, but copies, imports and saves go through the w
   const dash = dashboardFor(t, project, { ENKI_PI_BIN: 'false' })
   dash.run()
   const origin = `http://localhost:${dash.port}`
-  const { editToken } = (await dash.get('/api/session')).json()
+  const editToken = dash.key()
   const library = (await dash.get('/api/projects/proj1/library')).json()
   assert.deepEqual(library.workflows.map(item => item.id).sort(), ['full', 'map', 'quick-fix', 'research'])
   assert.equal(library.current, 'full')
@@ -480,7 +482,7 @@ test('the Agents page reads every agent openly, and creates, exports and removes
   const dash = dashboardFor(t, project, { ENKI_PI_BIN: 'false' })
   dash.run()
   const origin = `http://localhost:${dash.port}`
-  const { editToken } = (await dash.get('/api/session')).json()
+  const editToken = dash.key()
   const read = (await dash.get('/api/projects/proj1/agents')).json()
   assert.deepEqual(read.agents.map(agent => agent.id), ['scout', 'spec-writer', 'planner', 'coder', 'tester', 'qa', 'reviewer', 'mapper'])
   assert.deepEqual(read.agents.find(agent => agent.id === 'coder').usedBy.map(item => item.id).sort(), ['full', 'quick-fix'])
@@ -636,7 +638,7 @@ test('the band’s button opens the task’s page: --quiet silences the output, 
   assert.equal(result.out, '', 'quiet')
   assert.ok(await waitFor(() => existsSync(opened)), 'the page was opened')
   const id = project.state('demo').id
-  assert.equal(readFileSync(opened, 'utf8').trim(), `http://localhost:${dash.port}/#/p/proj1/t/${encodeURIComponent(id)}`)
+  assert.match(readFileSync(opened, 'utf8').trim().replace(/unlock\/\w{32}\//, 'CODE/'), new RegExp(`^http://localhost:${dash.port}/#/CODE/p/proj1/t/${encodeURIComponent(id)}$`), 'with a code that unlocks the browser')
 })
 
 test('the project’s tokens are counted by agent type, whatever step or agent ran them', async t => {
