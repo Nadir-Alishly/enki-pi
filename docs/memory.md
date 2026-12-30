@@ -51,7 +51,7 @@ Pick one mode per project. `/enki-init` asks, or run `enki migrate`:
 
 In private mode, `.enki-pi/` is hidden from the team through your clone's `.git/info/exclude`, never a committed `.gitignore`. Memory branches mirror your code branches.
 
-**When two tasks changed the same notes**, in private mode, the merge doesn't stop you: the base branch's version stays, and what the other task had instead goes to `unmapped/<task>.md`, for the next task on that repo to fold in. Only a conflict in `repo.json` or `playbook.md` stops `enki task new` and `enki memory sync`, as those hold commands and rules. The message shows both versions and the path to resolve them in.
+**When two tasks changed the same notes**, in private mode, the merge doesn't stop you: the base branch's version stays, and what the other task had instead goes to `unmapped/<task>.md`, for the next task on that repo to fold in. Only a conflict in `repo.json` or `playbook.md` stops `enki task new` and `enki memory sync`, as those hold commands and rules. The message shows both versions and the path to resolve them in. In `repo` mode, notes are files in your repo, so two tasks that changed the same lines give an ordinary git conflict when you merge the second one.
 
 With several repos, each has its own memory, and each follows its own merges.
 

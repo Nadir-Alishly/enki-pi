@@ -8,7 +8,7 @@ Everything you can run and set.
 |---|---|
 | `/enki-init` | Set up the current project |
 | `/enki-task <request>` | Start a task. In `auto` mode any change request does this |
-| `/enki-resume <name>` | Continue a task in a new session. Brings its workers back if enkid was stopped |
+| `/enki-resume <name>` | Continue a task in a new session, also one [the dashboard runs](dashboard.md#between-the-dashboard-and-a-terminal). Brings its workers back if enkid was stopped |
 | `/enki-approve` | Review and approve the spec or plan that waits for you. The orchestrator normally presents it itself with `enki_present`; this is the same, started by you |
 | `/enki-status` | Show task state |
 
@@ -53,9 +53,9 @@ A plan sets options with lines you approve: `Workflow: <id>` to run another work
 
 You only talk to the orchestrator. A worker is a pi process with no terminal anyone watches, so it never waits on a prompt: Enki's policy allows or refuses each tool call, and a worker's questions come back in its reply, which the orchestrator asks you with `enki_question`. The spec and the plan reach you through `enki_present`, which shows them and records approval only when you choose to approve.
 
-Both dialogs take a click on an option, or the arrow keys and Enter. Clicking needs pi's fullscreen mode, which is the default (`tuiMode`).
+In a terminal, both dialogs take a click on an option, or the arrow keys and Enter. Clicking needs pi's fullscreen mode, which is the default (`tuiMode`). In a task the dashboard runs, both appear on [its page](dashboard.md#the-chat).
 
-By default workers run under **enkid**, a small background process that Enki starts when you open pi in a project and that outlives the session (it stops after ten idle minutes with no workers). `enki daemon status` and `enki daemon stop` control it. If it is lost, `enki resume` starts the task's workers again in their old conversations. A worker's model is its workflow step's, else its agent's, else the one you are chatting with. Set an agent's model on the dashboard's Agents page; for enki's own agents the choice is kept in `~/.enki-pi/models.json`.
+By default workers run under **enkid**, a small background process that Enki starts when you open pi in a project and that outlives the session (it stops after ten minutes with no workers and no dashboard orchestrators). It also runs the orchestrators of tasks the [dashboard](dashboard.md) runs. `enki daemon status` and `enki daemon stop` control it, and stopping it ends them all. If it is lost, `enki resume` starts the task's workers again in their old conversations, and so does **Resume** on the dashboard for a task it runs. A worker's model is its workflow step's, else its agent's, else the one you are chatting with. Set an agent's model on the dashboard's Agents page; for enki's own agents the choice is kept in `~/.enki-pi/models.json`.
 
 ## Sandbox
 

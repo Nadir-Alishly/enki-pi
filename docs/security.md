@@ -47,7 +47,7 @@ If the policy check itself fails for an agent, the call is refused.
 
 Be clear about the limits. Enki is a set of guardrails for a cooperative agent, not a sandbox.
 
-- **The orchestrator is unrestricted.** It could edit a task's state file or its code. Approval still needs your click in `enki_present`, but nothing stops a session that goes around it.
+- **The orchestrator is unrestricted.** It could edit a task's state file or its code. Approval still needs your click, in `enki_present` or on the dashboard, but nothing stops a session that goes around it.
 - **The dashboard's key is a file of yours.** An agent runs as you, so a script it writes could still read the key, as it could any file. The [sandbox](configuration.md#sandbox) is the hard boundary. An agent can also open the dashboard's view-only pages, which show the plan's steps.
 - **MCP and extension tools aren't judged.** Enki decides whether an agent has one, not what it does with it: a server that writes files can write them for an agent that may change nothing, and one that reads files can show a blind agent the work. Switch on only what the agent needs.
 - **Bash inspection is pattern matching.** A script file, `python -c`, a build tool or an unusual shell form can do what the patterns can't see. pi has no permission prompts to fall back on. For a hard boundary, use the [sandbox](configuration.md#sandbox).

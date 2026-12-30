@@ -65,7 +65,7 @@ Agents never commit. Each task works in its own git worktree, and when it finish
 |---|---|
 | [Parallel tasks](docs/tasks.md) | Branches and worktrees, continuing a PR, ports, env files, databases |
 | [Dev servers and browser testing](docs/servers-and-browser.md) | How enki runs your servers, and QA's browser |
-| [Dashboard](docs/dashboard.md) | Every page of the local dashboard, token usage and cost, and how it works |
+| [Dashboard](docs/dashboard.md) | Starting and steering tasks in the browser, moving one to a terminal and back, every page, token usage and cost |
 | [Agents and workflows](docs/agents-and-workflows.md) | Making your own agents and workflows, sharing them, worker skills |
 | [Memory](docs/memory.md) | The codebase map, and keeping memory in the repo or private |
 | [Commands and configuration](docs/configuration.md) | Commands, the `enki` CLI, `.enki-pi/config.json`, the sandbox |
